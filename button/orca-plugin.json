@@ -1,0 +1,28 @@
+{
+  "manifestVersion": 2,
+  "id": "cage-project-button",
+  "name": "Claude Cage · 选择项目",
+  "description": "点击底部按钮，为当前本机 Claude 聊天打开 Cage 项目选择框。仅发送固定的「选项目」，不读取输入框草稿。",
+  "version": "1.0.0",
+  "engines": { "orca": ">=1.4.329" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.mjs",
+  "capabilities": [{ "kind": "workspace:read" }],
+  "contributes": {
+    "commands": [
+      { "id": "chooseProject", "title": "Claude Cage · 选择项目", "when": "workspace" }
+    ],
+    "statusBarItems": [
+      {
+        "id": "project",
+        "text": "选择项目",
+        "icon": "folder",
+        "alignment": "left",
+        "tone": "accent",
+        "tooltip": "为当前 Claude 聊天选择 Cage 已共享的项目。不会切换 Orca 工作区。",
+        "command": "chooseProject"
+      }
+    ]
+  }
+}

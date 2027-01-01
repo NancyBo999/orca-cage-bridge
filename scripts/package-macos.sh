@@ -23,12 +23,15 @@ case "$ver" in ''|*[!0-9.]* ) exit 1 ;; esac
 name="Orca-Cage-Bridge-$ver-macOS"
 cp README.md LICENSE SECURITY.md "$work/bundle/"
 mkdir "$work/bundle/docs"
-cp docs/*.md docs/model-picker.png docs/project-picker.png docs/thinking-progress.png docs/thinking-summary.png "$work/bundle/docs/"
+cp docs/*.md docs/model-picker.png docs/project-picker.png docs/project-button-dialog.png docs/thinking-progress.png docs/thinking-summary.png "$work/bundle/docs/"
 cp docs/快速开始.txt "$work/bundle/"
-cp scripts/安装或更新.command scripts/检查连接.command scripts/恢复上一版.command "$work/bundle/"
+mkdir -p "$work/bundle/button/src"
+cp button/README.md button/orca-plugin.json button/.gitignore button/.gitattributes "$work/bundle/button/"
+cp button/src/*.mjs "$work/bundle/button/src/"
+cp scripts/安装或更新.command scripts/检查连接.command scripts/恢复上一版.command scripts/启用选择项目按钮.command "$work/bundle/"
 chmod 700 "$work/bundle/"*.command
 mv "$work/bundle" "$work/$name"
-(cd "$work/$name" && /usr/bin/shasum -a 256 "bin/$exe" ./*.command > SHA256SUMS)
+(cd "$work/$name" && /usr/bin/shasum -a 256 "bin/$exe" ./*.command button/.gitignore button/.gitattributes button/*.* button/src/*.mjs > SHA256SUMS)
 go build -trimpath -buildvcs=false -o "$work/pack" ./scripts
 (cd "$work" && ./pack "$name")
 mv "$work/$name.zip" dist/

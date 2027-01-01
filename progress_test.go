@@ -92,7 +92,8 @@ func TestNativeThinkingBeforeSummary(t *testing.T) {
 			frames = append(frames, progressFixture(body))
 		}
 		added := progressReplay(t, native, limited, true, frames)
-		if !strings.Contains(added[1], "Cage") || strings.Contains(added[1], "纯聊天") != limited || !strings.Contains(added[2], "50") || !strings.Contains(added[6], "2200") {
+		if !strings.Contains(added[1], "Cage") || strings.Contains(added[1], "纯聊天") != limited ||
+			strings.Contains(added[1], "选择项目") != limited || !strings.Contains(added[2], "50") || !strings.Contains(added[6], "2200") {
 			t.Fatalf("no native progress before summary: %#v", added)
 		}
 		for i, text := range added {

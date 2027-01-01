@@ -158,8 +158,13 @@ func TestProjectPromptsIdentifyTheActualTarget(t *testing.T) {
 		req := fields{}
 		w.initialize(req)
 		text, _ := json.Marshal(req)
-		if !strings.Contains(string(text), "选项目") || strings.Contains(string(text), w.dir) != selected || strings.Contains(string(text), "open a new Claude chat") {
+		if !strings.Contains(string(text), "选项目") || !strings.Contains(string(text), "选择项目") ||
+			strings.Contains(string(text), w.dir) != selected || strings.Contains(string(text), "open a new Claude chat") {
 			t.Error("ambiguous scope guidance", string(text))
+		}
+		status := w.projectStatus()
+		if !strings.Contains(status, "选择项目") || !strings.Contains(status, "选项目") {
+			t.Error("expected both the button and the fallback command")
 		}
 	}
 }

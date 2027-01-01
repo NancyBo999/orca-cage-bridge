@@ -32,7 +32,11 @@ func pack(root string) error {
 		if err != nil {
 			return err
 		}
-		if strings.HasPrefix(d.Name(), ".") {
+		// Orca includes the two checked-in plugin metadata files in its
+		// approval fingerprint. Keep the source and zip plugin identical.
+		metadata := filepath.Dir(path) == filepath.Join(root, "button") &&
+			!d.IsDir() && (d.Name() == ".gitignore" || d.Name() == ".gitattributes")
+		if strings.HasPrefix(d.Name(), ".") && !metadata {
 			return fmt.Errorf("hidden release file %q", path)
 		}
 		if d.IsDir() {

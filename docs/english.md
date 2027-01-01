@@ -33,6 +33,10 @@ Inside a verified shared workspace, Claude can use the tools and files permitted
 
 ### Choose a project in the current chat
 
+The optional [project button](../button/README.md) adds **选择项目** to the desktop status bar and a command to the palette. Open **启用选择项目按钮.command** in the extracted package and review the permissions. Switch to Claude and click the folder button. It submits just the local picker command in the selected chat. The composer draft stays separate. Starting with 1.3.2, check the chat title and the last six characters of its ID in the [Mac dialog](project-button-dialog.png) before confirming the directory. Wait for the bridge receipt before sending a task.
+
+The button is a separately approved trusted Node worker with workspace read access. It checks the active tab and Claude launch settings in the local profile using read-only SQLite queries and verifies the chat through the local Orca CLI. Stay on that tab during selection. The CLI can return the latest reply as part of its status. The plugin ignores it and keeps no transcripts. The shortcut depends on the local profile format and can stop working after an update.
+
 In version 1.3.0 or later, switch to Claude and send `选项目` as a standalone message. Choose a Cage-shared folder in the [Mac dialog](project-picker.png), check its path and click **使用此项目**. Send your editing task in the same chat. Alternatively, put `选项目` on the first line and the task on the next lines. Click **选择并发送** after reviewing the preview. Cancel or a two-minute timeout discards the attached task. Select first and attach files in a separate turn.
 
 From 1.3.1, the task preview preserves leading indentation and tabs, with Windows line endings normalized to LF. Send `退出项目` on its own. If it includes a task on the following line, the bridge declines both actions. Stop during a switch cancels a task that the bridge has not delivered yet. Check the current folder and file changes before retrying.

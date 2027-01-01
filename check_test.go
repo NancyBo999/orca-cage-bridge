@@ -34,7 +34,7 @@ func TestStandaloneCheckNeverSendsPrompt(t *testing.T) {
 		if (code == 0) != ok || strings.Contains(out+diag, "PRIVATE") || len(lines) == 0 || strings.Contains(string(lines), "only the guest") || !strings.Contains(string(opts), "--restricted") || !strings.Contains(string(opts), "--no-session-persistence") {
 			t.Fatalf("incorrect check %d %q %s", code, out, diag)
 		}
-		if ok && (!strings.Contains(out, "纯聊天") || !strings.Contains(out, "2.1.358") || !strings.Contains(out, "已注册") || strings.Contains(out, "已派发")) {
+		if ok && (!strings.Contains(out, "纯聊天") || !strings.Contains(out, "选择项目") || !strings.Contains(out, "2.1.358") || !strings.Contains(out, "已注册") || strings.Contains(out, "已派发")) {
 			t.Fatalf("missing status %s", out)
 		}
 	}

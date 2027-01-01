@@ -87,15 +87,17 @@ func projectText(body string) (projectCommand, bool) {
 	return cmd, true
 }
 
+const projectHint = "点底部「选择项目」可切换目录，未安装按钮时可发送「选项目」。"
+
 func (w *sessionWire) projectStatus() string {
 	if w.limited {
-		return "当前为纯聊天，Claude 没有文件工具。发送「选项目」可在这里选择 Cage 已共享的目录。"
+		return "当前为纯聊天，Claude 没有文件工具。" + projectHint
 	}
 	scope := "当前工作区"
 	if w.selected {
 		scope = "已选项目"
 	}
-	return scope + " " + projectName(w.dir) + "\n\n" + literalFence(w.dir, 3) + "\n" + w.dir + "\n" + literalFence(w.dir, 3) + "\n\n发送「选项目」切换，发送「退出项目」回到纯聊天。断开后请重新核对项目。"
+	return scope + " " + projectName(w.dir) + "\n\n" + literalFence(w.dir, 3) + "\n" + w.dir + "\n" + literalFence(w.dir, 3) + "\n\n" + projectHint + "发送「退出项目」回到纯聊天。断开后请重新核对项目。"
 }
 
 // Keep paths literal, including names containing Markdown punctuation.

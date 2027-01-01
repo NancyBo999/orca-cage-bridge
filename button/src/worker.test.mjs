@@ -1,0 +1,140 @@
+import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import { activateWith } from './worker.mjs'
+
+const id = '11111111-1111-4111-8111-111111111111'
+const worktreeId = 'local-repo::/project with spaces'
+const identity = 'wt2:local:33333333-3333-4333-8333-333333333333'
+const context = { workspaceId: 'identity:' + identity, displayName: 'Example', branch: '', terminals: [] }
+const focus = { worktreeId, host: 'local', tabHost: 'local', tabId: 'tab-a', sessionId: id,
+  contentType: 'agent-session', agent: 'claude', configured: true, profile: 'local-default' }
+const place = { orcaSessionId: id, worktreeId, hostId: 'local', kind: 'chat', agent: 'claude',
+  state: 'done', mainAgentState: 'done', lastAssistantMessage: 'PRIVATE', title: 'PRIVATE' }
+const current = { orcaSessionId: id, kind: 'chat', places: [place] }
+const workspace = { worktree: { id: worktreeId, hostId: 'local', identity: { key: identity, executionHostId: 'local' },
+  address: { environment: 'local', worktree: context.workspaceId } } }
+const empty = { orcaSessionId: id, kind: 'chat', agent: 'claude', source: 'chat', limited: false, entries: [] }
+const accepted = { status: 'accepted', receipt: { v: 1, kind: 'chat', orcaSessionId: id,
+  requestId: '22222222-2222-4222-8222-222222222222', delivery: 'admitted_submitted', chat: { sessionId: id } } }
+
+async function setup(opts = {}) {
+  const host = mockHost({ results: { 'workspace.readContext': context, 'statusBar.update': {} } })
+  const calls = []
+  const api = {
+    focus: async () => focus,
+    pause: async () => {},
+    cli: async (args) => {
+      calls.push(args)
+      switch (args.slice(0, 2).join(' ')) {
+        case 'worktree show': return opts.workspace || workspace
+        case 'agent show': return opts.current || current
+        case 'agent read': return opts.empty || empty
+        case 'agent send': return opts.send ? opts.send() : accepted
+        default: throw Error('unexpected CLI call')
+      }
+    },
+    ...opts.api
+  }
+  const worker = await mountWorker({ default: activateWith(api) }, { host })
+  const press = () => worker.command('chooseProject', { id: 'ignore me', text: 'PRIVATE', args: ['--now'] })
+  const sends = () => calls.filter(c => c[1] === 'send')
+  const finish = async () => {
+    assert.deepEqual(worker.refusals, [])
+    assert.equal(JSON.stringify([host.calls, calls, worker.logs]).includes('PRIVATE'), false)
+    await worker.deactivate()
+  }
+  return { host, worker, calls, press, sends, finish }
+}
+
+test('only a click can send, only to this Claude tab, and only the bare local command', async () => {
+  const t = await setup()
+  assert.deepEqual(t.calls, [])
+  await t.press()
+  assert.deepEqual(t.sends(), [['agent', 'send', 'orca_session_id:' + id, '--text', '选项目']])
+  assert.equal(t.calls.some(c => c[1] === 'read'), false)
+  assert.equal(t.host.callsOf('workspace.readContext').length >= 2, true)
+  assert.equal(t.host.callsOf('statusBar.update').length >= 2, true)
+  await t.finish()
+})
+
+test('no current workspace or an unverified active tab never falls back to another chat', async () => {
+  for (const change of [{ agent: 'codex' }, { agent: 'antigravity' }, { contentType: 'terminal' },
+    { host: 'ssh' }, { tabHost: 'remote' }, { sessionId: '../somewhere' }, { tabId: null },
+    { configured: false }, { worktreeId: 'moved' }, { worktreeId: '' }, null]) {
+    const t = await setup({ api: { focus: async () => change ? { ...focus, ...change } : null } })
+    await t.press()
+    assert.deepEqual(t.sends(), [])
+    await t.finish()
+  }
+  const t = await setup()
+  t.host.respond('workspace.readContext', null)
+  await t.press()
+  assert.deepEqual(t.calls, [])
+  await t.finish()
+})
+
+test('refuses stale, ambiguous, remote, non-Claude and non-idle live state', async () => {
+  for (const candidate of [
+    { ...current, orcaSessionId: 'other' }, { ...current, kind: 'terminal' },
+    { ...current, places: [place, place] }, { ...current, places: null },
+    ...[{ kind: 'terminal' }, { hostId: 'ssh' }, { agent: 'codex' }, { orcaSessionId: 'other' },
+      { worktreeId: 'elsewhere' }, { state: 'working' }, { state: 'blocked' }, { state: 'waiting' },
+      { state: 'unknown' }, { mainAgentState: 'working' }].map(x => ({ ...current, places: [{ ...place, ...x }] }))
+  ]) {
+    const t = await setup({ current: candidate })
+    await t.press()
+    assert.deepEqual(t.sends(), [])
+    await t.finish()
+  }
+})
+
+test('empty chats can pick before their first task, only with proof the chat is empty', async () => {
+  for (const change of [{}, { agent: 'codex' }, { entries: [{}] }, { entries: null }, { limited: true },
+    { source: 'history' }, { orcaSessionId: 'other' }, { kind: 'terminal' }]) {
+    const t = await setup({ current: { ...current, places: [] }, empty: { ...empty, ...change } })
+    await t.press()
+    assert.equal(t.sends().length, Object.keys(change).length === 0 ? 1 : 0)
+    assert.equal(t.calls.some(c => c[1] === 'read' && c[3] === '--limit' && c[4] === '1'), true)
+    await t.finish()
+  }
+})
+
+test('a tab switch, changed profile or workspace change during the check cancels the click', async () => {
+  for (const change of [{ tabId: 'b' }, { sessionId: '22222222-2222-4222-8222-222222222222' },
+    { profile: 'other' }, { worktreeId: 'other' }, { agent: 'codex' }, { configured: false }]) {
+    let n = 0
+    const t = await setup({ api: { focus: async () => ++n === 1 ? focus : { ...focus, ...change } } })
+    await t.press()
+    assert.deepEqual(t.sends(), [])
+    await t.finish()
+  }
+  const t = await setup({ api: { focus: async () => { t.host.respond('workspace.readContext', null); return focus } } })
+  await t.press()
+  assert.deepEqual(t.sends(), [])
+  await t.finish()
+})
+
+test('mismatched workspace, identity or remote host is never trusted', async () => {
+  for (const change of [{ id: 'other' }, { identity: { key: 'wt2:local:different', executionHostId: 'local' } },
+    { hostId: 'remote' }, { address: { environment: 'remote' } }]) {
+    const t = await setup({ workspace: { worktree: { ...workspace.worktree, ...change } } })
+    await t.press()
+    assert.deepEqual(t.sends(), [])
+    await t.finish()
+  }
+})
+
+test('double clicks coalesce and uncertain delivery is never retried or reported as selected', async () => {
+  for (const [i, send] of [
+    () => accepted, () => { throw Error('PRIVATE') }, () => ({}), () => ({ status: 'refused' }),
+    () => ({ ...accepted, receipt: { ...accepted.receipt, delivery: 'admitted_queued' } }),
+    () => ({ ...accepted, receipt: { ...accepted.receipt, orcaSessionId: 'another' } })
+  ].entries()) {
+    const t = await setup({ send })
+    await Promise.all([t.press(), t.press()])
+    assert.equal(t.sends().length, 1)
+    const last = t.host.callsOf('statusBar.update').at(-1)
+    assert.equal(last.text.includes('已选项目'), false)
+    assert.equal(last.tone === 'warning', i > 0)
+    await t.finish()
+  }
+})

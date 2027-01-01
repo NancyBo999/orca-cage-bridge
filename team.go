@@ -61,15 +61,21 @@ func (t *team) query(ctx context.Context, dst any, args ...string) bool {
 	return err == nil && json.Unmarshal(raw, dst) == nil
 }
 func (t *team) origin(ctx context.Context) (string, bool) {
+	workspace, _, ok := t.chatOrigin(ctx)
+	return workspace, ok
+}
+
+// The title is untrusted display text. It never participates in routing.
+func (t *team) chatOrigin(ctx context.Context) (workspace, title string, ok bool) {
 	var session struct {
-		Places []struct{ Kind, Agent, HostId, WorktreeId, OrcaSessionId string }
+		Places []struct{ Kind, Agent, HostId, WorktreeId, OrcaSessionId, Title string }
 	}
 	if !sessionID.MatchString(t.id) || !t.query(ctx, &session, "agent", "show", "orca_session_id:"+t.id) || len(session.Places) != 1 {
-		return "", false
+		return "", "", false
 	}
 	p := session.Places[0]
 	if p.Kind != "chat" || p.Agent != "claude" || p.HostId != "local" || p.OrcaSessionId != t.id || p.WorktreeId == "" {
-		return "", false
+		return "", "", false
 	}
 	var result struct {
 		Worktree struct {
@@ -80,7 +86,7 @@ func (t *team) origin(ctx context.Context) (string, bool) {
 	}
 	key := "id:" + p.WorktreeId
 	if !t.query(ctx, &result, "worktree", "show", "--worktree", key) {
-		return "", false
+		return "", "", false
 	}
 	w := result.Worktree
 	path, ok := realDir(w.Path)
@@ -88,7 +94,7 @@ func (t *team) origin(ctx context.Context) (string, bool) {
 	i := w.Identity
 	stable := i.ExecutionHostId == "local" && sessionID.MatchString(i.InstanceId) &&
 		i.Key == "wt2:local:"+i.InstanceId && w.Address.Worktree == "identity:"+i.Key
-	return w.ID, ok && path == t.dir && w.HostId == "local" && w.ID == p.WorktreeId && w.Address.Environment == "local" && (w.Address.Worktree == key || stable)
+	return w.ID, p.Title, ok && path == t.dir && w.HostId == "local" && w.ID == p.WorktreeId && w.Address.Environment == "local" && (w.Address.Worktree == key || stable)
 }
 
 type transcript struct {

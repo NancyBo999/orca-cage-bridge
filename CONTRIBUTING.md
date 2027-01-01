@@ -15,7 +15,7 @@ make package
 
 - `make test` 运行 `go vet` 与 `go test -race -count=1`。测试启动隔离的模拟进程，覆盖流式传输、权限、委派校验、无效回执、安装与回退。需要本机 Go 1.23+ 和 Xcode 命令行工具。项目切换测试用 `/usr/bin/python3` 模拟 Claude 子进程。
 - `make build` 生成当前架构的可执行文件。`make package` 在 `dist/` 生成双架构 macOS 压缩包及 SHA-256 文件，不会安装、提交或上传。
-- `make plugin-test` 用已安装的 Orca 生成临时类型，在本地执行可选侧栏的验证、测试与界面检查。`plugin/.orca` 是生成目录。
+- `make plugin-test` 用已安装的 Orca 检查按钮和侧栏，执行两个插件的验证、测试与界面检查。`plugin/.orca` 是生成目录。`make button-test` 可单独检查按钮。使用临时 SQLite 数据和模拟宿主，避免把测试命令发到日常聊天。
 - `make smoke PROJECT="/path/to/already-shared-project"` 需要本机 Node、Orca 捆绑的 Claude SDK 和已启动的 Cage。它检查已有挂载、账号、模型目录、模拟历史附件授权的拒绝、切换模型及调整强度，不提交用户消息。若 SDK 打包位置发生变化，先检查 `scripts/check-sdk.mjs`。
 
 ## 验收一个新的上游版本
@@ -39,5 +39,6 @@ make package
 | `report.go`、`refusal.go` | 识别正式委派、授权、拒绝与单次汇报 |
 | `check.go`、`projects.go`、`install.go` | 自检、项目交集、安装与回退 |
 | `plugin/` | 可选的 Orca 侧栏 |
+| `button/` | 可选的桌面状态栏项目选择按钮，包含只读标签核对与命令测试 |
 
 如发现安全问题，请按[安全说明](SECURITY.md)私下报告。新增功能请附带失败和拒绝用例。上游产品名称与商标归各自权利人所有。

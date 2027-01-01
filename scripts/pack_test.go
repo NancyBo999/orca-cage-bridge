@@ -7,6 +7,28 @@ import (
 	"testing"
 )
 
+// Orca's content hash covers these two files too. No other hidden entry
+// belongs in the distribution, even inside the optional plugin directory.
+func TestButtonMetadataOnly(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		allowed bool
+	}{{"button/.gitattributes", true}, {"button/.gitignore", true}, {"button/.env", false},
+		{"button/src/.gitignore", false}, {".gitignore", false}, {"button/.gitignore/private", false}} {
+		root := filepath.Join(t.TempDir(), "Orca-Cage-Bridge-test-macOS")
+		path := filepath.Join(root, tc.name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("fixture"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := pack(root); (err == nil) != tc.allowed {
+			t.Errorf("%s: unexpected pack result %v", tc.name, err)
+		}
+	}
+}
+
 func TestLauncherArchive(t *testing.T) {
 	// pack uses a relative input. Keep the archive and fixtures out of the repository.
 	cwd, err := os.Getwd()

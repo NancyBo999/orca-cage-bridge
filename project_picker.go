@@ -15,6 +15,7 @@ import (
 type projectDialog struct {
 	Paths         []string
 	Current, Task string
+	Chat          string
 }
 
 type projectChooser func(context.Context, projectDialog) int
@@ -64,7 +65,7 @@ func (b bridge) chooseProject(ctx context.Context, current, task string) (projec
 	if b.choose == nil || b.team == nil || b.team.call == nil {
 		return projectScope{}, errors.New("无法打开项目选择框，本次任务未发送。请在本机 Orca 的 Claude 聊天中重试。")
 	}
-	who, ok := b.team.origin(ctx)
+	who, title, ok := b.team.chatOrigin(ctx)
 	if !ok {
 		return projectScope{}, errPickChanged
 	}
@@ -84,7 +85,13 @@ func (b bridge) chooseProject(ctx context.Context, current, task string) (projec
 	if ctx.Err() != nil {
 		return projectScope{}, errPickCancelled
 	}
-	index := b.choose(ctx, projectDialog{paths, current, task})
+	// A global status-bar click can race with a tab switch. Identify the
+	// receiving chat in the confirmation itself, even for duplicate titles.
+	if !visibleText(title, 80) || strings.Contains(title, "\n") {
+		title = "Claude"
+	}
+	label := strings.TrimSpace(title) + " · " + b.team.id[len(b.team.id)-6:]
+	index := b.choose(ctx, projectDialog{Paths: paths, Current: current, Task: task, Chat: label})
 	if ctx.Err() != nil || index < 0 || index >= len(choices) {
 		return projectScope{}, errPickCancelled
 	}
@@ -125,8 +132,9 @@ function run(){
   app.setActivationPolicy($.NSApplicationActivationPolicyAccessory)
   const alert=$.NSAlert.alloc.init
   alert.messageText='选择 Claude 要编辑的项目'
-  alert.informativeText='Claude 会沿用当前对话，可读取、搜索和编辑所选项目的文件。不会新增共享或切换 Orca 工作区。断开后需重新选择。'+
-    '\n\n当前：'+(params.Current||'纯聊天')+(params.Task?'\n选定后将发送下方任务。':'\n选定后再发送任务，本次不调用模型。')
+  alert.informativeText='聊天：'+params.Chat+'\n当前：'+(params.Current||'纯聊天')+
+    '\n\nClaude 可在此聊天读取、搜索和编辑所选项目。不会新增共享或切换 Orca 工作区。断开后需重新选择。'+
+    (params.Task?'\n选定后将发送下方任务。':'\n选定后再发送任务，本次不调用模型。')
   const height=params.Task?220:46
   const view=$.NSView.alloc.initWithFrame($.NSMakeRect(0,0,574,height))
   const menu=$.NSPopUpButton.alloc.initWithFramePullsDown($.NSMakeRect(0,height-36,574,32),false)

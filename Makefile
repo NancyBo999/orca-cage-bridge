@@ -1,7 +1,7 @@
 NAME := orca-cage-claude
 export PROJECT
 
-.PHONY: all build test smoke install package rollback plugin-test
+.PHONY: all build test smoke install package rollback plugin-test button-test
 all: test build
 
 build:
@@ -28,8 +28,13 @@ rollback:
 package: test
 	@/bin/sh scripts/package-macos.sh
 
-plugin-test:
+plugin-test: button-test
 	@cd plugin && /Applications/Orca.app/Contents/Resources/bin/orca plugin types . --json && \
 	  /Applications/Orca.app/Contents/Resources/bin/orca plugin validate . --json && \
+	  /Applications/Orca.app/Contents/Resources/bin/orca plugin test . --json && \
+	  /Applications/Orca.app/Contents/Resources/bin/orca plugin check . --json
+
+button-test:
+	@cd button && /Applications/Orca.app/Contents/Resources/bin/orca plugin validate . --json && \
 	  /Applications/Orca.app/Contents/Resources/bin/orca plugin test . --json && \
 	  /Applications/Orca.app/Contents/Resources/bin/orca plugin check . --json

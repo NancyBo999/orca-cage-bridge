@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-var version = "1.3.1"
+var version = "1.3.2"
 
 type bridge struct {
 	home, dir       string

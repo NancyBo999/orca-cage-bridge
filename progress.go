@@ -139,7 +139,7 @@ func (p *thinkingProgress) observe(line []byte) ([]byte, bool) {
 			p.fromSystem, p.partial = false, 0
 			scope := "共享项目"
 			if p.limited {
-				scope = "纯聊天，发送「选项目」可编辑文件"
+				scope = "纯聊天，点底部「选择项目」或发送「选项目」可编辑文件"
 			} else if p.project != "" {
 				scope = "已选项目 " + projectName(p.project)
 			}
