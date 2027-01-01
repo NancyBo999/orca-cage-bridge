@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-var version = "1.3.2"
+var version = "1.4.0"
 
 type bridge struct {
 	home, dir       string
@@ -116,6 +116,20 @@ func (b bridge) run(ctx context.Context, args []string) int {
 	return code
 }
 
+func (b bridge) preflight(ctx context.Context) (snapshot, int, error) {
+	for _, name := range []string{b.binary(), b.config()} {
+		st, err := os.Lstat(name)
+		if err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0022 != 0 {
+			return snapshot{}, 78, errInstall
+		}
+	}
+	s, err := b.status(ctx)
+	if err != nil {
+		return snapshot{}, 69, err
+	}
+	return s, 0, nil
+}
+
 func (b bridge) start(ctx context.Context, args []string) (int, error) {
 	launch, err := parseLaunch(args)
 	if err != nil {
@@ -128,24 +142,18 @@ func (b bridge) start(ctx context.Context, args []string) (int, error) {
 	if launch.kind == "--install" || launch.kind == "--rollback" {
 		return b.install(launch.kind == "--rollback")
 	}
-	for _, name := range []string{b.binary(), b.config()} {
-		st, err := os.Lstat(name)
-		if err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0022 != 0 {
-			return 78, errInstall
-		}
+	if launch.kind == "--check" || launch.kind == "--support" {
+		return b.check(ctx, launch.kind == "--support")
 	}
-	s, err := b.status(ctx)
+	s, code, err := b.preflight(ctx)
 	if err != nil {
-		return 69, err
+		return code, err
 	}
 	if launch.kind == "--projects" {
 		if err := b.projects(ctx, s); err != nil {
 			return 69, err
 		}
 		return 0, nil
-	}
-	if launch.kind == "--check" {
-		return b.check(ctx, s)
 	}
 	if launch.kind == "info" {
 		// Even help and version run inside an existing mount. Never rely

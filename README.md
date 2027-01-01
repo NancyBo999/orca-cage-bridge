@@ -2,7 +2,11 @@
 
 在 **Orca 原生聊天**里用 Claude，账号和 Claude Code 留在 **Claude Cage 虚拟机**里。在原聊天里切换 Codex、Claude 和 Gemini。切到 Claude 后，可用窗口底部的 **选择项目** 按钮选择要改的代码目录。
 
-[English](docs/english.md) · [更新与故障排查](docs/operations.md) · [设计与兼容性](docs/design.md) · [安全边界](SECURITY.md)
+[English](docs/english.md) · [更新记录](CHANGELOG.md) · [故障排查](docs/operations.md) · [设计与兼容性](docs/design.md) · [安全边界](SECURITY.md)
+
+**macOS · 1.4.0**　只想聊天，安装独立程序即可。需要编辑文件时，在 Cage 共享要改的项目。底部按钮和侧栏都可选。
+
+切换模型时，Orca 可能把聊天历史、命令输出和路径交给新的服务商。不同保密范围的任务请分开聊天。主程序和插件都只应从可信来源取得。
 
 ![Orca 输入框的原生模型菜单，已选中 Claude](docs/model-picker.png)
 
@@ -18,18 +22,20 @@
 
 ### 拿到 macOS 安装包
 
-1. 解压来自可信来源的 `Orca-Cage-Bridge-…-macOS.zip`，双击 **安装或更新.command**。安装器校验包内程序，安装到当前用户目录并运行连接检查。无需管理员权限。
+1. 如有通过可信渠道取得的校验文件，在下载目录运行 `shasum -a 256 -c Orca-Cage-Bridge-1.4.0-macOS.zip.sha256`。解压 `Orca-Cage-Bridge-1.4.0-macOS.zip`，双击 **安装或更新.command**。安装器核对清单、程序架构与签名，安装到当前用户目录并运行连接检查。无需管理员权限。
 2. 复制窗口最后显示的 **完整命令路径**。如果 macOS 阻止运行或你想先审阅代码，可以按下面的源码方式安装。预编译程序使用本机临时签名，未做 Apple 公证。
 3. 打开 Orca，按下表只设置一次 Claude。已有用户更新时路径保持不变。
 
 ### 从源码安装
 
-需要 Go 1.23 或更高版本、Xcode 命令行工具。进入仓库根目录后执行以下命令。安装会先运行测试。
+需要 Go 1.23 或更高版本、Xcode 命令行工具。进入源码根目录后执行以下命令。安装会先运行测试。不要在源码的 `scripts/` 目录直接双击安装脚本，脚本需要解压包里的校验清单和已编译程序。
 
 ```sh
 make install
 "$HOME/.local/bin/orca-cage-claude" --check
 ```
+
+需要底部按钮时，运行 `make button-test` 和 `make button-inspect`，按[按钮的源码安装步骤](button/README.md)在本机确认权限。此步骤独立于主程序。未安装按钮时可单独发送 `选项目`。
 
 ### 只配置 Orca 的 Claude
 
@@ -40,7 +46,7 @@ make install
 | 参数（Arguments） | 留空，不加引号或额外的 `claude` |
 | 在设置中搜索“检查 Claude 用量” | 关闭，用量和续签在 Cage 内管理 |
 
-安装器不改 Orca 偏好或应用文件。Codex 和 Gemini 沿用原来的设置。桥接是独立可执行文件，无需安装侧栏插件，也无需常驻服务。
+安装器不改 Orca 偏好或应用文件。Codex 和 Gemini 沿用原来的设置。**首次设置或更换启动命令后，先新开一条 Claude 聊天**，再点按钮或发送 `当前项目`。看到「Cage 桥接」的本机回执后即可使用。仍在运行的旧聊天可能沿用以前的命令。
 
 ## 日常使用
 
@@ -52,7 +58,7 @@ make install
 2. 在 Mac 弹窗里核对聊天、项目名和完整路径，点 **使用此项目**。聊天里会出现「已选项目」。列表来自 Cage，找不到项目时先在 Cage 共享那个目录，再点一次按钮。
 3. 在这条聊天中说明要改什么。遇到文件审批时核对目标文件与改动。想换目录，再点 **选择项目**。
 
-按钮代发一次固定的 `选项目`，不使用输入框草稿。1.3.2 起，弹窗会显示接收请求的聊天标题和编号后六位。按钮位于桌面窗口的公共状态栏，点完请停留在当前标签，看到正确项目的回执后再发任务。
+按钮代发一次固定的 `选项目`，不使用输入框草稿。弹窗显示接收请求的聊天标题和编号后六位。按钮位于桌面窗口的公共状态栏，点完请停留在当前标签。若提示「请查看聊天」，先看消息、排队任务与弹窗，避免重复点击。Orca 标签保存可能延迟，聊天不符请取消。
 
 ![点击按钮后打开的项目选择框，使用示例聊天和目录](docs/project-button-dialog.png)
 
@@ -108,12 +114,16 @@ make install
 "$HOME/.local/bin/orca-cage-claude" --doctor
 ```
 
-`--check` 检查当前目录可用的模式、登录、模型目录及协作工具注册。`--doctor` 只在当前目录能作为共享项目使用时通过。想看已匹配的本机工作区可以运行 `--projects`，输出含本机路径，分享前请脱敏。
+`--check` 检查当前目录可用的模式、登录、模型目录及协作工具注册。`--doctor` 只在当前目录能作为共享项目使用时通过。双击 **可用项目.command** 或运行 `--projects` 可查看本机路径。这些本地检查结果请勿直接贴到公开问题里。
+
+**需要报障时**，在相关目录执行 `"$HOME/.local/bin/orca-cage-claude" --support` 或双击 **诊断报告.command**。检查后只复制 JSON 那一行。报告只包括格式版本、程序版本、架构、目录模式、模型数、状态分类与退出码，不会自动上传。疑似泄密请按[安全说明](SECURITY.md)私下报告。
 
 更新桥接时用新包运行 **安装或更新.command**。安装器保留一份不同版本的本地备份，可双击 **恢复上一版.command** 或用 `"$HOME/.local/bin/orca-cage-claude" --rollback` 恢复。已启动的进程继续运行原版本。上游若改变必需的协议字段，可能仍需升级桥接，详见[兼容性说明](docs/design.md)。
 
+**卸载**　结束需要保留的工作，停用项目按钮和侧栏，再在 Orca 停用 Claude 或移除自定义命令。仅移走 `~/.local/bin/orca-cage-claude` 和同目录的 `.orca-cage-claude.previous`。详见[停用与卸载](docs/operations.md#停用与卸载)。
+
 ## 项目说明
 
-这是社区开发的本地适配器，与上游产品独立维护。可选的 [Claude Cage 侧栏](https://github.com/NancyBo999/orca-cage-bridge/tree/main/plugin) 只用于查看共享状态和切换工作区。源码、测试和打包方法见[贡献指南](https://github.com/NancyBo999/orca-cage-bridge/blob/main/CONTRIBUTING.md)。
+这是社区开发的本地适配器，与上游产品独立维护。源码仓库的 `plugin/` 目录提供可选的 Claude Cage 侧栏，用于查看共享状态和切换工作区。测试和打包方法见[贡献指南](CONTRIBUTING.md)。
 
 [MIT](LICENSE) · 请在共享工作目录或启用协作前阅读[安全说明](SECURITY.md)。

@@ -2,56 +2,48 @@
 # Optional desktop plugin. A separate Mac confirmation binds this exact
 # installation. Never pass CLI output to a shell as executable text.
 set -eu
-cd "$(dirname "$0")"
+if [[ $# == 0 && -t 0 ]]; then
+  trap 'printf "\n按回车关闭窗口。"; read -r _ || :' EXIT
+fi
+cd -P -- "$(/usr/bin/dirname "$0")"
 orca=/Applications/Orca.app/Contents/Resources/bin/orca
 plugin="$PWD/button"
-if ! /usr/bin/shasum -a 256 -c SHA256SUMS; then
-  printf '\n文件校验未通过，请重新取得完整安装包。\n' >&2
+if [[ ! -f SHA256SUMS || -L SHA256SUMS || ! -f button.sha256 || -L button.sha256 ]] ||
+   ! /usr/bin/grep -Eq '^[0-9a-f]{64}  button\.sha256$' SHA256SUMS ||
+   ! /usr/bin/shasum -a 256 -c --strict --quiet SHA256SUMS; then
+  printf '\n文件校验未通过，请重新取得完整安装包。源码用户请按 button/README.md 安装。\n' >&2
   exit 1
 fi
 if [[ ! -x "$orca" || ! -d "$plugin" || -L "$plugin" ]]; then
   printf '\n没有找到本机 Orca 或安装包里的 button 目录。\n' >&2
   exit 1
 fi
+expected="$(<button.sha256)"
 local_orca_button_cli() {
   /usr/bin/env -i HOME="$HOME" LANG=en_US.UTF-8 PATH=/usr/bin:/bin:/usr/sbin:/sbin \
-    "$orca" plugin "$@" --environment local --json
+    "$orca" plugin "$@" --json
 }
-if [[ "$#" == 1 && "$1" == --check ]]; then
-  "$orca" plugin inspect "$plugin" --json
-  exit
-fi
-if [[ "$#" != 0 || ! -t 0 ]]; then
-  printf '\n请在访达双击这个文件，阅读权限并确认。\n' >&2
-  exit 1
-fi
-if [[ ! -x "$HOME/.local/bin/orca-cage-claude" ]]; then
-  printf '\n请先运行「安装或更新.command」，再启用按钮。\n' >&2
-  exit 1
-fi
-if reply="$(local_orca_button_cli install "$plugin")"; then
-  printf '\nOrca 已接收安装。请在插件设置确认「Claude Cage · 选择项目」已启用。\n'
-  exit 0
-else
-  result=$?
-fi
-if [[ "$result" != 3 ]]; then
-  printf '\nOrca 未安装按钮。请打开桌面版 Orca 并检查插件设置。\n' >&2
-  exit "$result"
-fi
-approved="$(printf '%s' "$reply" | /usr/bin/osascript -l JavaScript -e '
+validate_orca_button() {
+  /usr/bin/osascript -l JavaScript -e '
 ObjC.import("Foundation")
 function run(argv) {
   const data=$.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile
   const response=JSON.parse(ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data,$.NSUTF8StringEncoding)))
-  const e=response.error, d=e.data, g=d.grants, fp=d.approvalFingerprint
+  const inspection=argv[1]==="inspect", e=response.error
+  const d=inspection?response.result.plugin:e.data, g=d.grants, fp=d.approvalFingerprint
   const c=g.contributions
-  if (e.code!=="approval_required" || d.action!=="install" || d.isDev!==false ||
-      d.pluginKey!=="local.cage-project-button" || d.source.kind!=="local-path" ||
-      d.source.path!==argv[0] || !/^ap1-[a-f0-9]{32}$/.test(fp) ||
+  if (d.pluginKey!=="local.cage-project-button" || d.version!=="1.0.1" ||
       g.execution!=="trusted-worker" || g.capabilities.length!==1 || g.capabilities[0].kind!=="workspace:read" ||
       c.length!==2 || !c.some(x=>x.kind==="commands" && x.name==="Claude Cage · 选择项目") ||
       !c.some(x=>x.kind==="statusBarItems" && x.name==="选择项目")) throw Error("插件来源或授权内容变更，请重新核对。")
+  if (inspection) {
+    if (response.ok!==true || response.result.valid!==true || d.needsApproval!==true ||
+        !/^[a-f0-9]{64}$/.test(argv[2]) || response.result.contentHash!==argv[2]) throw Error("插件内容不一致")
+    return "verified"
+  }
+  if (argv[1]!=="approve" || e.code!=="approval_required" || d.action!=="install" || d.isDev!==false ||
+      d.source.kind!=="local-path" || d.source.path!==argv[0] || !/^ap1-[a-f0-9]{32}$/.test(fp))
+    throw Error("无法验证安装请求")
   const app=Application.currentApplication()
   app.includeStandardAdditions=true
   const note="安装「Claude Cage · 选择项目」"+d.version+"？\n\n"+
@@ -64,7 +56,41 @@ function run(argv) {
     if (!answer.gaveUp && answer.buttonReturned==="安装并启用") return fp
   } catch {}
   return "cancel"
-}' -- "$plugin")"
+}' -- "$plugin" "$1" "$expected"
+}
+inspect_button() {
+  # inspect works only on local files and rejects --environment.
+  inspection="$(local_orca_button_cli inspect "$plugin")" || return 1
+  [[ "$(printf '%s' "$inspection" | validate_orca_button inspect 2>/dev/null)" == verified ]]
+}
+if ! inspect_button; then
+  printf '\n项目按钮内容或权限与安装包不一致，已停止。请重新解压可信安装包并核对 Orca 版本。\n' >&2
+  exit 1
+fi
+if [[ "$#" == 1 && "$1" == --check ]]; then
+  printf '%s\n' "$inspection"
+  exit 0
+fi
+if [[ "$#" != 0 || ! -t 0 ]]; then
+  printf '\n请在访达双击这个文件，阅读权限并确认。\n' >&2
+  exit 1
+fi
+bridge="$HOME/.local/bin/orca-cage-claude"
+if [[ ! -x "$bridge" || -L "$bridge" ]]; then
+  printf '\n请先运行「安装或更新.command」，再启用按钮。\n' >&2
+  exit 1
+fi
+if reply="$(local_orca_button_cli install "$plugin" --environment local)"; then
+  printf '\nOrca 已接收安装。请在插件设置确认「Claude Cage · 选择项目」已启用。\n'
+  exit 0
+else
+  result=$?
+fi
+if [[ "$result" != 3 ]]; then
+  printf '\nOrca 未安装按钮。请打开桌面版 Orca 并检查插件设置。\n' >&2
+  exit "$result"
+fi
+approved="$(printf '%s' "$reply" | validate_orca_button approve 2>/dev/null)" || approved=''
 if [[ "$approved" == cancel ]]; then
   printf '\n已取消，没有批准安装。\n'
   exit 0
@@ -73,7 +99,7 @@ if [[ ! "$approved" =~ '^ap1-[a-f0-9]{32}$' ]]; then
   printf '\n没有收到有效的单次确认。\n' >&2
   exit 1
 fi
-if ! local_orca_button_cli install "$plugin" --approve "$approved" >/dev/null; then
+if ! inspect_button || ! local_orca_button_cli install "$plugin" --environment local --approve "$approved" >/dev/null; then
   printf '\nOrca 未确认安装。请核对插件设置，文件变更后需要重新确认。\n' >&2
   exit 1
 fi

@@ -46,7 +46,7 @@ SELECT wid AS worktreeId, host, tid AS tabId,
        json_extract(t.value, '$.executionHostId') AS tabHost,
        json_extract(t.value, '$.contentType') AS contentType,
        json_extract(s.payload, '$.agentCmdOverrides.claude') AS command,
-       coalesce(json_extract(s.payload, '$.agentDefaultArgs.claude'), '') = '' AS clean
+       coalesce(json_extract(s.payload, '$.agentDefaultArgs.claude'), '') IN ('', '--no-bridge-progress') AS clean
 FROM focused, part ts, json_each(ts.payload) t, profile_state_documents s
 WHERE s.domain = 'settings' AND ts.part_key = json_array('unifiedTabs', wid)
   AND json_extract(t.value, '$.id') = tid
@@ -105,9 +105,9 @@ export function supportsPicker(text) {
 export const local = {
   // Let the desktop finish saving a tab switch before checking the selection.
   pause: signal => delay(450, undefined, { signal }),
-  async focus(signal) {
+  async focus(signal, verifyBinary = true) {
     const tab = await readFocus(root, bridge, signal)
-    if (tab?.configured && tab.agent === 'claude') {
+    if (verifyBinary && tab?.configured && tab.agent === 'claude') {
       try {
         const st = await safeFile(bridge)
         tab.configured = Boolean(st.mode & 0o100n) && supportsPicker(await output(bridge, ['--bridge-version'], signal))

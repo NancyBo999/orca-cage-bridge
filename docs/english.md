@@ -17,7 +17,9 @@ make install
 "$HOME/.local/bin/orca-cage-claude" --check
 ```
 
-The installer only updates the adapter and its previous-version backup. It does not edit Orca settings, mount a project, sign you in or send a prompt.
+The installer only updates the adapter and its previous-version backup. It does not edit Orca settings, mount a project, sign you in or send a prompt. The installer requires real, user-owned `~/.local` and `~/.local/bin` directories without group or other write access. It can create missing directories. After the first setup or a command change, start a new local Claude chat. An older connection may still use the prior executable.
+
+For the optional button, source users can run `make button-test` and `make button-inspect`, then `/Applications/Orca.app/Contents/Resources/bin/orca plugin install ./button --environment local --json` from the repository root. Review the trusted worker, its `workspace:read` access, the command, the status bar item and the path before using the exact approval command Orca returns. Double-click installers require a complete extracted macOS bundle. Updating the bridge leaves the plugin unchanged.
 
 ## Thinking progress and resuming
 
@@ -35,7 +37,7 @@ Inside a verified shared workspace, Claude can use the tools and files permitted
 
 The optional [project button](../button/README.md) adds **选择项目** to the desktop status bar and a command to the palette. Open **启用选择项目按钮.command** in the extracted package and review the permissions. Switch to Claude and click the folder button. It submits just the local picker command in the selected chat. The composer draft stays separate. Starting with 1.3.2, check the chat title and the last six characters of its ID in the [Mac dialog](project-button-dialog.png) before confirming the directory. Wait for the bridge receipt before sending a task.
 
-The button is a separately approved trusted Node worker with workspace read access. It checks the active tab and Claude launch settings in the local profile using read-only SQLite queries and verifies the chat through the local Orca CLI. Stay on that tab during selection. The CLI can return the latest reply as part of its status. The plugin ignores it and keeps no transcripts. The shortcut depends on the local profile format and can stop working after an update.
+The button is a separately approved trusted Node worker with workspace read access. It checks the active tab and Claude launch settings in the local profile using read-only SQLite queries and verifies the chat through the local Orca CLI. Version 1.0.1 accepts empty arguments or just `--no-bridge-progress`. It checks the tab on click, after a short delay and immediately before submission. Saved state may lag behind the screen. Stay on the same tab. If you see **请查看聊天**, inspect the queue, dialog and chat before clicking again. The CLI can return the latest reply as part of its status. The plugin ignores it and keeps no transcripts. The shortcut depends on the local profile format and can stop working after an update.
 
 In version 1.3.0 or later, switch to Claude and send `选项目` as a standalone message. Choose a Cage-shared folder in the [Mac dialog](project-picker.png), check its path and click **使用此项目**. Send your editing task in the same chat. Alternatively, put `选项目` on the first line and the task on the next lines. Click **选择并发送** after reviewing the preview. Cancel or a two-minute timeout discards the attached task. Select first and attach files in a separate turn.
 
@@ -56,8 +58,10 @@ Ask Claude to use `orca_team`'s `consult` tool to request a short independent an
 
 ## Maintenance
 
-Double-click `检查连接.command` to check connectivity and list matched projects. Run `--check` from a specific folder to test the guest handshake, model list and tool registration without sending prompts. `--doctor` requires the current directory to be mounted. `--projects` prints local paths, which should be redacted before sharing.
+Double-click `检查连接.command` to check connectivity or use `可用项目.command` to list matched projects. Run `--check` from a specific folder to test the guest handshake, model list and tool registration without sending prompts. `--doctor` requires the current directory to be mounted. Both `--check` and `--projects` print local paths.
+
+For compatibility reports run `"$HOME/.local/bin/orca-cage-claude" --support` in the relevant directory or open `诊断报告.command`. Review and share just the JSON line. It contains schema and tool versions, architecture, directory mode, model count, status and exit code. No automatic upload takes place. Keep security reports private.
 
 Use the same installer for updates. To recover a previous build, run `"$HOME/.local/bin/orca-cage-claude" --rollback` or open `恢复上一版.command` and enter Y. New processes use the replacement. Existing ones keep running. If an upstream release changes critical API behavior, inspect the new versions and compatibility notes before retrying. There is no automatic update service.
 
-To remove the bridge, finish active work and disable the Claude integration in Orca. Remove only the executable and its sibling `.orca-cage-claude.previous` if present. Keep host login and host usage discovery disabled if your Claude account must stay in Cage. No VM data needs to be deleted.
+To remove the bridge, finish active work, disable the optional plugins and disable the Claude integration in Orca. Remove only the executable and its sibling `.orca-cage-claude.previous` if present. Keep host login and host usage discovery disabled if your Claude account must stay in Cage. No VM data needs to be deleted.

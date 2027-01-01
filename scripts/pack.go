@@ -9,12 +9,17 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 func main() {
-	if len(os.Args) != 2 || filepath.Base(os.Args[1]) != os.Args[1] || !strings.HasPrefix(os.Args[1], "Orca-Cage-Bridge-") {
-		fmt.Fprintln(os.Stderr, "usage: pack Orca-Cage-Bridge-<version>-macOS")
+	if len(os.Args) != 4 || filepath.Base(os.Args[1]) != os.Args[1] || !strings.HasPrefix(os.Args[1], "Orca-Cage-Bridge-") {
+		fmt.Fprintln(os.Stderr, "usage: pack Orca-Cage-Bridge-<version>-macOS source-root button-hash")
 		os.Exit(2)
+	}
+	if err := prepare(os.Args[2], os.Args[1], os.Args[3]); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 	if err := pack(os.Args[1]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -22,11 +27,16 @@ func main() {
 	}
 }
 
-func pack(root string) error {
+func pack(root string) (result error) {
 	f, err := os.OpenFile(root+".zip", os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return err
 	}
+	defer func() {
+		if result != nil {
+			os.Remove(f.Name())
+		}
+	}()
 	w := zip.NewWriter(f)
 	walkErr := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -53,7 +63,13 @@ func pack(root string) error {
 		if err != nil {
 			return err
 		}
-		header.Name = filepath.ToSlash(path)
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		header.Name = filepath.ToSlash(filepath.Join(filepath.Base(root), rel))
+		header.Modified = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+		header.Flags |= 0x800
 		header.Method = zip.Deflate
 		entry, err := w.CreateHeader(header)
 		if err != nil {

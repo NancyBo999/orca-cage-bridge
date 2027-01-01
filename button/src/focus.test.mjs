@@ -61,6 +61,15 @@ test('missing or duplicate tab, incomplete profile and changed command fail clos
   }
 })
 
+test('only the exact opt-out for thinking progress is a supported launch override', async () => {
+  for (const arg of ['--no-bridge-progress', '--no-bridge-progress --debug', ' --no-bridge-progress',
+    '--no-bridge-progress=false', '--no-bridge-progress\n', ['--no-bridge-progress']]) {
+    const db = await database({ settings: { agentDefaultArgs: { claude: arg } } })
+    try { assert.equal((await db.focus())?.configured, arg === '--no-bridge-progress') }
+    finally { await db.cleanup() }
+  }
+})
+
 test('journal, symlink and escaping profile names are not accepted', async () => {
   const db = await database()
   try {

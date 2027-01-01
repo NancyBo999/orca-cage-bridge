@@ -138,3 +138,92 @@ test('double clicks coalesce and uncertain delivery is never retried or reported
     await t.finish()
   }
 })
+
+test('a different tab during the initial save delay never receives the click', async () => {
+  let selected = { ...focus, tabId: 'original', sessionId: '22222222-2222-4222-8222-222222222222' }
+  const t = await setup({ api: {
+    focus: async () => selected,
+    pause: async () => { selected = focus }
+  } })
+  await t.press()
+  assert.deepEqual(t.sends(), [])
+  assert.equal(t.host.callsOf('statusBar.update').at(-1).text, '请核对聊天')
+  await t.finish()
+})
+
+test('a switch while the live session is checked also cancels the click', async () => {
+  let n = 0
+  const t = await setup({ api: { focus: async () => ++n < 3 ? focus : { ...focus, tabId: 'different' } } })
+  await t.press()
+  assert.deepEqual(t.sends(), [])
+  await t.finish()
+})
+
+test('unavailable profile and CLI show actionable status without echoing errors', async () => {
+  for (const api of [{ focus: async () => null }, { cli: async () => { throw Error('PRIVATE') } }]) {
+    const t = await setup({ api })
+    await t.press()
+    assert.deepEqual(t.sends(), [])
+    assert.equal(t.host.callsOf('statusBar.update').at(-1).text, '无法读取 Orca 状态')
+    await t.finish()
+  }
+})
+
+test('the last preflight verifies the installed program and gives a bridge-specific hint', async () => {
+  const checks = []
+  const t = await setup({ api: { focus: async (_signal, verify = true) => {
+    checks.push(verify)
+    return { ...focus, configured: !verify }
+  } } })
+  await t.press()
+  assert.deepEqual(checks, [false, false, true])
+  assert.deepEqual(t.sends(), [])
+  assert.equal(t.host.callsOf('statusBar.update').at(-1).text, '请检查桥接')
+  await t.finish()
+})
+
+test('a cancelled preflight does not submit a message or leave a warning', async () => {
+  const controller = new AbortController()
+  let press, last, calls = 0
+  activateWith({
+    focus: async () => focus, pause: async () => controller.abort(),
+    async cli() { calls++; throw Error('unexpected call') }
+  })({
+    host: { async call(method, input) {
+      if (method === 'workspace.readContext') return context
+      last = input
+    } },
+    commands: { register(_, handler) { press = () => handler({}, { signal: controller.signal }) } }
+  })
+  await press()
+  assert.equal(calls, 0)
+  assert.equal(last.text, '选择项目')
+})
+
+test('aborting after submission preserves uncertainty and prevents a second click', async () => {
+  const controller = new AbortController()
+  let sends = 0
+  let press, last
+  activateWith({
+    focus: async () => focus, pause: async () => {},
+    async cli(args) {
+      if (args[1] === 'show') return args[0] === 'worktree' ? workspace : current
+      if (args[1] === 'send') {
+        sends++
+        controller.abort()
+        throw Error('PRIVATE')
+      }
+      throw Error('unexpected call')
+    }
+  })({
+    host: { async call(method, input) {
+      if (method === 'workspace.readContext') return context
+      last = input
+    } },
+    commands: { register(_, handler) { press = signal => handler({}, { signal }) } }
+  })
+  await press(controller.signal)
+  assert.equal(last.text, '请查看聊天')
+  await press(new AbortController().signal)
+  assert.equal(sends, 1)
+})

@@ -4,7 +4,7 @@ result=1
 if [[ -x "$bin" && ! -L "$bin" ]]; then
   "$bin" --check
   result=$?
-  if [[ $result == 0 ]]; then "$bin" --projects; fi
+  printf '\n这里检查的是命令所在目录。查看完整项目路径请双击「可用项目」，报障请用「诊断报告」。\n'
 else
   printf '请先运行「安装或更新」。\n'
 fi

@@ -3,7 +3,7 @@
   "id": "cage-project-button",
   "name": "Claude Cage · 选择项目",
   "description": "点击底部按钮，为当前本机 Claude 聊天打开 Cage 项目选择框。仅发送固定的「选项目」，不读取输入框草稿。",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "engines": { "orca": ">=1.4.329" },
   "execution": "trusted-worker",
   "pluginApi": 1,

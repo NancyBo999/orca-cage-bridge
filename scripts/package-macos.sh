@@ -4,6 +4,11 @@ set -eu
 umask 077
 cd "$(dirname "$0")/.."
 test "$(uname -s)" = Darwin || { echo "需要 macOS、Go 和 Xcode 命令行工具。" >&2; exit 1; }
+src="$PWD"
+orca="${ORCA_BIN:-/Applications/Orca.app/Contents/Resources/bin/orca}"
+test -x "$orca" || { echo "需要 Orca CLI，请检查 ORCA_BIN。" >&2; exit 1; }
+button_hash="$("$orca" plugin inspect "$src/button" --json | /usr/bin/plutil -extract result.contentHash raw -)"
+test ! -L dist || { echo "dist 不能是软链接。" >&2; exit 1; }
 mkdir -p dist
 work="$(mktemp -d "$PWD/dist/.staging.XXXXXXXX")"
 trap '/bin/rm -r "$work"' EXIT
@@ -21,18 +26,28 @@ chmod 700 "$binary"
 ver="$("$binary" --bridge-version | /usr/bin/awk '{print $2}')"
 case "$ver" in ''|*[!0-9.]* ) exit 1 ;; esac
 name="Orca-Cage-Bridge-$ver-macOS"
-cp README.md LICENSE SECURITY.md "$work/bundle/"
-mkdir "$work/bundle/docs"
-cp docs/*.md docs/model-picker.png docs/project-picker.png docs/project-button-dialog.png docs/thinking-progress.png docs/thinking-summary.png "$work/bundle/docs/"
-cp docs/快速开始.txt "$work/bundle/"
-mkdir -p "$work/bundle/button/src"
-cp button/README.md button/orca-plugin.json button/.gitignore button/.gitattributes "$work/bundle/button/"
-cp button/src/*.mjs "$work/bundle/button/src/"
-cp scripts/安装或更新.command scripts/检查连接.command scripts/恢复上一版.command scripts/启用选择项目按钮.command "$work/bundle/"
-chmod 700 "$work/bundle/"*.command
 mv "$work/bundle" "$work/$name"
-(cd "$work/$name" && /usr/bin/shasum -a 256 "bin/$exe" ./*.command button/.gitignore button/.gitattributes button/*.* button/src/*.mjs > SHA256SUMS)
 go build -trimpath -buildvcs=false -o "$work/pack" ./scripts
-(cd "$work" && ./pack "$name")
-mv "$work/$name.zip" dist/
-(cd dist && /usr/bin/shasum -a 256 "$name.zip" > "$name.zip.sha256" && cat "$name.zip.sha256")
+(cd "$work" && ./pack "$name" "$src" "$button_hash")
+
+# Exercise what a downloader receives, including localized filenames and
+# executable modes. No real profile or installed program is modified.
+/usr/bin/ditto -x -k "$work/$name.zip" "$work/unpacked"
+bundle="$work/unpacked/$name"
+for script in "$bundle/"*.command; do
+  test -x "$script"
+  /bin/zsh -nf "$script"
+done
+"$bundle/安装或更新.command" --check
+if test "$orca" = /Applications/Orca.app/Contents/Resources/bin/orca; then
+  "$bundle/启用选择项目按钮.command" --check > "$work/inspection.json"
+else
+  "$orca" plugin inspect "$bundle/button" --json > "$work/inspection.json"
+fi
+test "$(/usr/bin/plutil -extract result.valid raw "$work/inspection.json")" = true
+test "$(/usr/bin/plutil -extract result.contentHash raw "$work/inspection.json")" = "$button_hash" ||
+  { echo "按钮源码和安装包不一致，请检查额外文件。" >&2; exit 1; }
+ORCA_CAGE_TEST_BUNDLE="$bundle/bin/$exe" go test -count=1 -run '^TestUniversalInstallation$' .
+(cd "$work" && /usr/bin/shasum -a 256 "$name.zip" > "$name.zip.sha256")
+mv "$work/$name.zip" "$work/$name.zip.sha256" dist/
+(cd dist && /usr/bin/shasum -a 256 -c --strict "$name.zip.sha256" && cat "$name.zip.sha256")

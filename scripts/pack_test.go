@@ -2,9 +2,11 @@ package main
 
 import (
 	"archive/zip"
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // Orca's content hash covers these two files too. No other hidden entry
@@ -70,5 +72,46 @@ func TestLauncherArchive(t *testing.T) {
 	}
 	if pack(guarded) == nil {
 		t.Fatal("followed a symlink in the prepared package")
+	}
+	if _, err := os.Lstat(guarded + ".zip"); !os.IsNotExist(err) {
+		t.Fatal("left a partial ZIP behind")
+	}
+}
+
+func TestIdenticalBundlesHaveIdenticalBytes(t *testing.T) {
+	const root = "Orca-Cage-Bridge-1.4.0-macOS"
+	var first []byte
+	for i := 0; i < 2; i++ {
+		dir := filepath.Join(t.TempDir(), root)
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		file := filepath.Join(dir, "README.md")
+		if err := os.WriteFile(file, []byte("fixture"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		stamp := time.Date(2020+i, 7, 10, 0, 0, 0, 0, time.UTC)
+		if err := os.Chtimes(file, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+		if err := pack(dir); err != nil {
+			t.Fatal(err)
+		}
+		z, err := zip.OpenReader(dir + ".zip")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(z.File) != 1 || z.File[0].Name != root+"/README.md" {
+			t.Error("archive exposes its build directory")
+		}
+		z.Close()
+		data, err := os.ReadFile(dir + ".zip")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if first != nil && !bytes.Equal(first, data) {
+			t.Error("source mtimes changed the archive")
+		}
+		first = data
 	}
 }
