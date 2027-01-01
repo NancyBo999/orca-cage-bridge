@@ -2,13 +2,27 @@
 
 [中文首页](../README.md) · [macOS ZIP](https://github.com/NancyBo999/orca-cage-bridge/releases/download/v1.4.0/Orca-Cage-Bridge-1.4.0-macOS.zip) · [npm](https://www.npmjs.com/package/orca-cage-bridge) · [Release notes](https://github.com/NancyBo999/orca-cage-bridge/releases/tag/v1.4.0) · [Security](../SECURITY.md)
 
-Use Claude Code in a Claude Cage VM from Orca’s native chat. Choose a shared folder without leaving the conversation, review file edits in Orca, and switch back to Codex or Gemini between turns. Claude sign-in stays in the VM.
+**Use the Claude Code session inside your Claude Cage VM from Orca’s native chat.**
 
-## Before you install
+## What problem does this solve?
+
+Orca normally starts Claude on the Mac. If you signed in only inside Cage, Orca cannot use that login directly. A second issue comes up when a chat starts outside the folders shared with the VM. Claude can discuss the task but cannot reach the files you want to change.
+
+## How it works
+
+Point Orca’s Claude command at `orca-cage-claude`. The bridge starts Claude Code through Cage and sends replies and file approval requests back to Orca. Your login stays in the VM. Choose a shared project in the same chat to edit files without moving your terminal or Git panel. To run tests through Claude, open that shared folder as your Orca workspace and start a new chat.
+
+## Quick start
 
 - Install [Orca](https://github.com/stablyai/orca) at `/Applications/Orca.app` and [Claude Cage](https://github.com/Lee-xeo/Claude-Cage) at `~/Applications/Cage.app`.
 - Start Cage, complete the network checks, sign in to Claude in the VM and select a default account. Share at least one trusted folder in Cage. A dedicated empty folder works for text chat.
 - The 1.4.0 bridge and 1.0.1 button were tested on Apple Silicon with Orca 1.4.329, Cage 0.2.9 and Claude Code 2.1.358. The Intel build passed architecture and signature checks. It has yet to run on an Intel Mac. This is an independent community project.
+
+For a first edit without touching a repository, create a new folder on the Mac with the command below and share it in Cage. The command stops if the folder already exists.
+
+```sh
+mkdir "$HOME/cage-demo" && printf 'console.log("before")\n' > "$HOME/cage-demo/hello.js"
+```
 
 ## Install on your Mac
 
@@ -51,7 +65,7 @@ All methods install the bridge under `~/.local/bin` and preserve one previous ve
 
 1. Go to **Settings → Agents → Claude** and select **Chat**. Open Claude details, paste the **absolute path** printed by the installer into **Command** and leave **Arguments** empty. The path ends in `/.local/bin/orca-cage-claude`. The npm command is only an installer. Turn off the host Claude usage check.
 2. Start a **new local Claude chat** after setup or any command change. Send `当前项目` alone. Look for **Cage 桥接** in the local receipt. `纯聊天` means text-only mode. The project commands are in Chinese even when Orca uses English.
-3. Send `选项目` (choose project). Check the chat and directory in the Mac dialog, click **使用此项目** (use this project), and wait for **已选项目** (selected). Then ask Claude to read the README or propose a small change. Review the target file and any approval prompts.
+3. Send `选项目` (choose project). Check the chat and directory in the Mac dialog, click **使用此项目** (use this project), and wait for **已选项目** (selected). For the demo, choose `cage-demo` and ask Claude to change only the string "before" to "after" in `hello.js`. Review any approval prompt. Run `cat "$HOME/cage-demo/hello.js"` on the Mac and look for `console.log("after")`.
 4. To add the optional **选择项目** (choose project) button, run `orca-cage-bridge button` in an interactive Mac terminal or open **启用选择项目按钮.command** in the extracted ZIP. Review the local worker’s access before approving. You can keep using text commands without the plugin.
 
 <p align="center"><img src="project-button-dialog.png" width="510" alt="Mac project picker showing the chat name and a fictional shared folder"></p>

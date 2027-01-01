@@ -2,7 +2,7 @@
 
 [项目首页](../README.md) · [English](english.md) · [使用与排查](operations.md) · [安全说明](../SECURITY.md)
 
-安装后，Orca 通过本机的 `orca-cage-claude` 启动虚拟机内的 Claude Code。无需在 Mac 上安装或登录 Claude Code。以下步骤适用于桥接 1.4.0 和可选按钮 1.0.1。
+安装后，Orca 通过本机的 `orca-cage-claude` 启动虚拟机内的 Claude Code。无需在 Mac 上安装或登录 Claude Code。以下步骤适用于桥接 1.4.0 和可选按钮 1.0.1。想先试着改一个独立文件，可以跟着[首页示例](../README.md#快速上手)操作。
 
 ## 1. 准备 Orca 和 Cage
 
@@ -52,6 +52,12 @@ npm install --prefix "$PWD" --no-save --ignore-scripts orca-cage-bridge@1.4.0
 
 ```sh
 npm install -g orca-cage-bridge@1.4.0 --registry=https://registry.npmjs.org/
+```
+
+也可以让 npm 从 GitHub Release 下载指定版本。安装后仍需运行 `orca-cage-bridge install`。
+
+```sh
+npm install -g https://github.com/NancyBo999/orca-cage-bridge/releases/download/v1.4.0/orca-cage-bridge-1.4.0.tgz
 ```
 
 如需离线安装，可在另一台设备从 [GitHub 下载 npm 包](https://github.com/NancyBo999/orca-cage-bridge/releases/download/v1.4.0/orca-cage-bridge-1.4.0.tgz)和[对应校验值](https://github.com/NancyBo999/orca-cage-bridge/releases/download/v1.4.0/orca-cage-bridge-1.4.0.tgz.sha256)。将两者放在同一个目录，从该目录执行以下命令。安装工具内含完整 macOS 包。连接检查和实际使用 Claude 仍需 Cage 网络可用。
