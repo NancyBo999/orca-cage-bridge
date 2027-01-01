@@ -45,6 +45,19 @@ func (f fields) text(key string) string {
 func filterLine(line []byte, probe bool) ([]byte, error) {
 	return filterSessionLine(line, probe, nil)
 }
+
+// Project sessions already parsed the user frame and can observe Stop
+// while a native approval is open. Other clients use the same gate.
+func (wire *sessionWire) admitUser(msg fields, stopped func() bool) error {
+	if err := wire.admitWorker(msg["message"], stopped); err != nil {
+		return err
+	}
+	if wire.progress != nil {
+		wire.progress.submitted()
+	}
+	return nil
+}
+
 func filterSessionLine(line []byte, probe bool, wire *sessionWire) ([]byte, error) {
 	var msg fields
 	if json.Unmarshal(line, &msg) != nil {
@@ -55,11 +68,8 @@ func filterSessionLine(line []byte, probe bool, wire *sessionWire) ([]byte, erro
 		switch kind {
 		case "user":
 			if wire != nil {
-				if err := wire.admitWorker(msg["message"]); err != nil {
+				if err := wire.admitUser(msg, nil); err != nil {
 					return nil, err
-				}
-				if wire.progress != nil {
-					wire.progress.submitted()
 				}
 			}
 			return line, nil
@@ -160,15 +170,7 @@ func scanInput(src io.Reader, receive func([]byte) error) error {
 func (wire *sessionWire) forward(raw []byte, probe bool) error {
 	line, err := filterSessionLine(raw, probe, wire)
 	if err != nil {
-		var refused *workerRefusal
-		if wire.sdk != nil && errors.As(err, &refused) {
-			return wire.localRefusal(raw, refused)
-		}
-		var denied *requestDenied
-		if wire.sdk != nil && errors.As(err, &denied) {
-			return wire.sdk.reply(denied.id, denied.Error())
-		}
-		return err
+		return wire.inputError(raw, err)
 	}
 	if line == nil {
 		return nil
@@ -177,4 +179,16 @@ func (wire *sessionWire) forward(raw []byte, probe bool) error {
 		wire.controls.track(raw)
 	}
 	return wire.guest.send(line)
+}
+
+func (wire *sessionWire) inputError(raw []byte, err error) error {
+	var refused *workerRefusal
+	if wire.sdk != nil && errors.As(err, &refused) {
+		return wire.localRefusal(raw, refused)
+	}
+	var denied *requestDenied
+	if wire.sdk != nil && errors.As(err, &denied) {
+		return wire.sdk.reply(denied.id, denied.Error())
+	}
+	return err
 }

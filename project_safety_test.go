@@ -199,6 +199,20 @@ func TestFailedRestoreDoesNotReleaseTask(t *testing.T) {
 // An interrupt that arrives after the Mac confirmation but while the guest
 // is still initializing must not release the attached task on startup.
 func TestStopBetweenChoiceAndNewGuestReady(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		frames int
+	}{
+		{"stop", 0},
+		{"heartbeats-before-stop", 2},
+		{"backlog-limit", maxPendingFrames + 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) { checkStopDuringRestore(t, tc.frames) })
+	}
+}
+
+func holdProjectRestore(t *testing.T) (sandbox, *pickerRun, string) {
+	t.Helper()
 	s := newSandbox(t)
 	initializing := s.home + "/restoring"
 	restore := s.home + "/continue"
@@ -227,8 +241,28 @@ func TestStopBetweenChoiceAndNewGuestReady(t *testing.T) {
 	if _, err := os.Stat(initializing); err != nil {
 		t.Fatal("guest did not reach the test barrier")
 	}
-	if _, err := io.WriteString(r.in, "{\"type\":\"control_request\",\"request_id\":\"stop\",\"request\":{\"subtype\":\"interrupt\"}}\n"); err != nil {
+	return s, r, restore
+}
+
+func checkStopDuringRestore(t *testing.T, frames int) {
+	t.Helper()
+	s, r, restore := holdProjectRestore(t)
+	heartbeat := "{\"type\":\"keep_alive\"}\n"
+	stop := "{\"type\":\"control_request\",\"request_id\":\"stop\",\"request\":{\"subtype\":\"interrupt\"}}\n"
+	if _, err := io.WriteString(r.in, strings.Repeat(heartbeat, frames)+stop); err != nil {
 		t.Fatal(err)
+	}
+	if frames > maxPendingFrames {
+		// The replacement guest still has not acknowledged initialization.
+		// Overflow must close this connection without sending the task.
+		if code := <-r.done; code != 65 || !strings.Contains(r.diag.String(), errBacklog.Error()) {
+			t.Fatalf("unsafe backlog returned %d: %s", code, r.diag.String())
+		}
+		_, users, _ := deliveries(t, s)
+		if len(users) != 0 {
+			t.Fatal("task released on overflow")
+		}
+		return
 	}
 	writeFile(t, restore, "")
 	for {

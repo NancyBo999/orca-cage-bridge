@@ -12,12 +12,36 @@ import (
 // A replacement guest gets a new initialization and only acknowledged
 // preferences. Never replay a user turn, tool choice, grant, or hook.
 type chatControls struct {
-	mu      sync.Mutex
-	pending map[string]fields
-	prefs   map[string]fields
-	waiting string
-	ack     chan bool
-	busy    bool
+	mu       sync.Mutex
+	pending  map[string]fields
+	prefs    map[string]fields
+	waiting  string
+	ack      chan bool
+	busy     bool
+	declined map[string]bool
+}
+
+// A confirmed refusal releases the picker, but the dispatch must still be
+// rejected if replayed after a change of guest. No task content is stored.
+func (c *chatControls) rememberDecline(id string) {
+	if c == nil || id == "" {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.declined == nil {
+		c.declined = make(map[string]bool)
+	}
+	c.declined[id] = true
+}
+
+func (c *chatControls) wasDeclined(id string) bool {
+	if c == nil || id == "" {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.declined[id]
 }
 
 var errRestore = errors.New("切换后的 Claude 未能恢复对话或设置，任务未发送。请检查 Cage 和 Claude Code 版本")

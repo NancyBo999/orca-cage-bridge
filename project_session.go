@@ -18,6 +18,7 @@ type projectSession struct {
 	controls chatControls
 	in       <-chan incomingFrame
 	stops    atomic.Uint64
+	queued   atomic.Int64
 	resume   bool
 	marks    chatMarkers
 	history  string
@@ -49,37 +50,48 @@ type projectChange struct {
 }
 
 var errRotate = errors.New("切换 Claude 工作目录")
+var errBacklog = errors.New("待处理的聊天消息过多，已停止这次连接。请核对项目和任务状态，确认是否需要重发")
+
+const maxPendingFrames = 256
 
 func (b bridge) projectChat(parent context.Context, dir string, launch, base invocation, marks chatMarkers) (int, error) {
-	ctx, cancel := context.WithCancel(parent)
-	defer cancel()
-	input := make(chan incomingFrame, 1)
+	ctx, cancel := context.WithCancelCause(parent)
+	defer cancel(nil)
+	input := make(chan incomingFrame, maxPendingFrames)
 	p := &projectSession{bridge: b, base: base, marks: marks, in: input, resume: slices.Contains(base.args, "--resume")}
 	// A single scanner owns buffered data for the full lifetime of the SDK.
 	go func() {
 		defer close(input)
 		err := scanInput(b.in, func(raw []byte) error {
-			// Observe Stop even while a target is being verified or started.
+			// Do not stall behind heartbeats while a new guest is booting:
+			// Stop can be the next frame. Bound both bytes and count. If we
+			// cannot keep up, fail closed before releasing a pending task.
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			if interrupted(raw) {
 				p.stops.Add(1)
 			}
-			frame := incomingFrame{slices.Clone(raw), p.stops.Load()}
+			if p.queued.Add(int64(len(raw))) > maxFrame {
+				return errBacklog
+			}
 			select {
-			case input <- frame:
+			case input <- incomingFrame{slices.Clone(raw), p.stops.Load()}:
 				return nil
-			case <-ctx.Done():
-				return ctx.Err()
+			default:
+				return errBacklog
 			}
 		})
-		if errors.Is(err, errFrame) {
-			select {
-			case input <- incomingFrame{}:
-			case <-ctx.Done():
-			}
+		if err == errFrame || err == errBacklog {
+			p.stops.Add(1)
+			cancel(err)
 		}
 	}()
 	for {
 		code, err := b.relayOnce(ctx, dir, launch, p)
+		if cause := context.Cause(ctx); cause == errFrame || cause == errBacklog {
+			return 65, cause
+		}
 		if !errors.Is(err, errRotate) {
 			return code, err
 		}
@@ -113,21 +125,33 @@ func (p *projectSession) forward(w *sessionWire, raw []byte, m fields, epoch uin
 	if m.text("type") != "user" {
 		return w.forward(raw, false)
 	}
-	if p.selected != nil {
+	stopped := func() bool { return epoch != p.stops.Load() }
+	// An already stopped task is refused below without rechecking its project.
+	if p.selected != nil && !stopped() {
 		if err := p.bridge.confirmScope(w.ctx, *p.selected); err != nil {
 			return err
 		}
 	}
-	if epoch != p.stops.Load() {
-		return localProjectReply(w.sdk, m, "已停止，本次任务未发送。"+w.projectStatus())
-	}
-	if p.history != "" {
+	if p.history != "" && !stopped() {
 		line, err := userWithContext(m, p.history, "")
 		if err != nil {
 			return err
 		}
 		raw = line
-		p.history = ""
+	}
+	if stopped() {
+		if !p.resume {
+			p.marks.local.set()
+		}
+		return localProjectReply(w.sdk, m, "已停止，本次任务未发送。"+w.projectStatus())
+	}
+	// A local refusal completes in the SDK without reaching Claude. Only
+	// mark a task busy and consume its handoff after the admission check.
+	if err := w.admitUser(m, stopped); err != nil {
+		if !p.resume && errors.Is(err, errInbound) {
+			p.marks.local.set()
+		}
+		return w.inputError(raw, err)
 	}
 	if !p.resume && p.marks.local.exists() {
 		if err := os.Remove(string(p.marks.local)); err != nil {
@@ -135,9 +159,10 @@ func (p *projectSession) forward(w *sessionWire, raw []byte, m fields, epoch uin
 		}
 	}
 	p.controls.submitted()
-	if err := w.forward(raw, false); err != nil {
+	if err := w.guest.send(raw); err != nil {
 		return err
 	}
+	p.history = ""
 	p.resume = true
 	return nil
 }
@@ -191,7 +216,7 @@ func (p *projectSession) resumeGuest(w *sessionWire) error {
 func (w *sessionWire) canChoose() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.active == "" && w.pending.id == "" && w.settled == ""
+	return w.active == "" && w.pending.id == "" && (w.settled == "" || w.controls.wasDeclined(w.settled))
 }
 
 func (p *projectSession) stream(w *sessionWire) error {
@@ -236,10 +261,11 @@ func (p *projectSession) stream(w *sessionWire) error {
 			p.change = pending
 			return errRotate
 		case user, more := <-p.in:
-			raw := user.line
 			if !more {
 				return nil
 			}
+			raw := user.line
+			p.queued.Add(-int64(len(raw)))
 			var m fields
 			if raw == nil || json.Unmarshal(raw, &m) != nil {
 				return errFrame
@@ -258,7 +284,7 @@ func (p *projectSession) stream(w *sessionWire) error {
 				}
 			}
 			cmd, ok := chatCommand(m, w.session)
-			if !ok && !cmd.blocked {
+			if !ok && cmd.refusal == "" {
 				if err := p.forward(w, raw, m, user.epoch); err != nil {
 					return err
 				}
@@ -270,8 +296,8 @@ func (p *projectSession) stream(w *sessionWire) error {
 			if cmd.history != "" {
 				p.history = cmd.history
 			}
-			if cmd.blocked {
-				if err := localProjectReply(w.sdk, m, "附件与任务均未发送。先单独发送「选项目」，选定后再附上文件。"); err != nil {
+			if cmd.refusal != "" {
+				if err := localProjectReply(w.sdk, m, cmd.refusal); err != nil {
 					return err
 				}
 				continue

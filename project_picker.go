@@ -51,9 +51,18 @@ func (s projectScope) valid() bool {
 var errPickCancelled = errors.New("已取消选择，原项目保持不变。本次任务未发送。")
 var errPickChanged = errors.New("项目、共享或本机聊天发生变化。本次任务未发送，请重新选项目。")
 
+// Tabs are normal indentation in pasted code and cannot hide or reorder text.
+// Other controls, bidi and zero-width characters still fail this check.
+func previewTask(task string) bool {
+	return visibleText(strings.ReplaceAll(task, "\t", " "), 32000)
+}
+
 func (b bridge) chooseProject(ctx context.Context, current, task string) (projectScope, error) {
-	if b.choose == nil || b.team == nil || b.team.call == nil || (task != "" && !visibleText(task, 32000)) {
-		return projectScope{}, errors.New("无法打开选择框或任务超出预览范围，未发送。请单独发送「选项目」。")
+	if task != "" && !previewTask(task) {
+		return projectScope{}, errors.New("任务超过 32000 字或含不可预览的控制字符，未发送。请单独发送「选项目」，选定后再发任务。")
+	}
+	if b.choose == nil || b.team == nil || b.team.call == nil {
+		return projectScope{}, errors.New("无法打开项目选择框，本次任务未发送。请在本机 Orca 的 Claude 聊天中重试。")
 	}
 	who, ok := b.team.origin(ctx)
 	if !ok {

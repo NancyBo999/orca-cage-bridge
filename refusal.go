@@ -35,6 +35,7 @@ func (l *sessionWire) localRefusal(line []byte, r *workerRefusal) error {
 		}
 		reason = "已拒绝本次委派，未交给 Claude。无法确认回报结果，请检查 Orca 的任务状态。"
 		if l.notifyRefusal(r.dispatch) {
+			l.controls.rememberDecline(r.dispatch.id)
 			reason = "已拒绝本次委派，未交给 Claude。Orca 已接收发给原发起方的拒绝通知。"
 		}
 	}

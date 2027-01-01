@@ -21,7 +21,7 @@ var dispatchPair = regexp.MustCompile(`--task-id (task_[a-zA-Z0-9_-]{6,80}) --di
 var errReportRefused = errors.New("未能验证同一工作区内的有效 Orca 委派，无法提交报告。请直接在聊天中说明结果，不要自动重试")
 var errInbound = errors.New("这次 Orca 委派未获单次确认或无法核验，任务没有交给 Claude。请在 Orca 查看任务状态")
 
-func (l *sessionWire) admitWorker(raw json.RawMessage) error {
+func (l *sessionWire) admitWorker(raw json.RawMessage, stopped func() bool) error {
 	if l.team == nil || l.team.id == "" || !bytes.Contains(raw, []byte("dispatched worker")) {
 		return nil
 	}
@@ -61,6 +61,9 @@ func (l *sessionWire) admitWorker(raw json.RawMessage) error {
 		return errInbound
 	}
 	d := dispatch{task: pairs[0][1], id: pairs[0][2]}
+	if l.controls.wasDeclined(d.id) {
+		return errInbound
+	}
 	for _, p := range pairs[1:] {
 		if p[1] != d.task || p[2] != d.id {
 			return errInbound
@@ -69,7 +72,7 @@ func (l *sessionWire) admitWorker(raw json.RawMessage) error {
 	l.mu.Lock()
 	used := l.pending.id != "" || l.settled == d.id
 	l.mu.Unlock()
-	if used || l.team.confirm == nil || l.ctx.Err() != nil {
+	if used || l.team.confirm == nil || l.ctx.Err() != nil || (stopped != nil && stopped()) {
 		return errInbound
 	}
 	who, ok := l.team.dispatchOwner(l.ctx, d, true)
@@ -77,7 +80,7 @@ func (l *sessionWire) admitWorker(raw json.RawMessage) error {
 		return errInbound
 	}
 	label := map[string]string{"codex": "Codex", "antigravity": "Antigravity", "claude": "Claude"}[who.agent]
-	if label == "" {
+	if label == "" || (stopped != nil && stopped()) {
 		return errInbound
 	}
 	ask := approval{Target: label, Directory: l.team.dir, Task: spec, Incoming: true, Limited: l.limited}
@@ -94,6 +97,10 @@ func (l *sessionWire) admitWorker(raw json.RawMessage) error {
 	defer l.mu.Unlock()
 	if l.pending.id != "" || l.settled == d.id {
 		return errInbound
+	}
+	if stopped != nil && stopped() {
+		// A late dialog result must neither release the task nor send a notice.
+		review = cancelTask
 	}
 	if review != permitOnce {
 		l.settled = d.id

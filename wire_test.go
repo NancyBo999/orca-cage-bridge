@@ -45,7 +45,7 @@ func TestTeamHandshakeAndDeniedRequests(t *testing.T) {
 	}
 }
 func TestOnlyBoundLocalWorkerCanReport(t *testing.T) {
-	for _, mode := range []string{"ok", "other", "done", "cross", "fake", "remote", "decline", "changed", "settled-later", "bad-body", "with-image", "accepting", "unclaimed", "decline-note"} {
+	for _, mode := range []string{"ok", "other", "done", "cross", "fake", "remote", "decline", "changed", "settled-later", "bad-body", "with-image", "accepting", "unclaimed", "decline-note", "stop-during-approval"} {
 		t.Run(mode, func(t *testing.T) {
 			s := newSandbox(t)
 			c := &team{id: selfID, dir: s.dir}
@@ -121,11 +121,51 @@ func TestOnlyBoundLocalWorkerCanReport(t *testing.T) {
 				blocks = append(blocks, map[string]string{"type": "image"})
 			}
 			line, _ := json.Marshal(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": blocks}})
+			if mode == "stop-during-approval" {
+				p := &projectSession{marks: chatMarkers{local: chatMarker(s.home + "/local")}}
+				var replies, guest bytes.Buffer
+				link.sdk, link.guest, link.controls = &frameWriter{dst: &replies}, &frameWriter{dst: &guest}, &p.controls
+				c.confirm = func(context.Context, approval) decision {
+					p.stops.Add(1) // Stop reached the scanner before the Mac answer.
+					return permitOnce
+				}
+				var frame fields
+				if err := json.Unmarshal(line, &frame); err != nil {
+					t.Fatal(err)
+				}
+				_ = p.forward(link, line, frame, 0)
+				if guest.Len() != 0 || p.resume || !p.marks.local.exists() || sent != 0 || link.pending.id != "" || bytes.Contains(replies.Bytes(), []byte("Synthetic")) {
+					t.Fatal("stopped approval released a task, leaked it or retained reporting rights")
+				}
+				return
+			}
 			if mode == "decline" || mode == "decline-note" {
 				var replies, guest bytes.Buffer
 				link.sdk = &frameWriter{dst: &replies}
 				link.guest = &frameWriter{dst: &guest}
-				if err := forwardInput(bytes.NewReader(line), false, link); (err == errInbound) != (mode == "decline") || (err != nil && err != errInbound) {
+				var err error
+				if mode == "decline-note" {
+					// A local refusal must not leave the chat waiting for a result
+					// from a model that never received the task.
+					p := &projectSession{marks: chatMarkers{local: chatMarker(s.home + "/local")}}
+					p.controls.prefs = map[string]fields{"initialize": {}}
+					link.controls = &p.controls
+					var frame fields
+					if err := json.Unmarshal(line, &frame); err != nil {
+						t.Fatal(err)
+					}
+					err = p.forward(link, line, frame, 0)
+					if p.resume || !p.marks.local.exists() || !p.controls.ready() || !link.canChoose() {
+						t.Errorf("local refusal blocked project selection or created a false resume: resume=%v marked=%v ready=%v selectable=%v", p.resume, p.marks.local.exists(), p.controls.ready(), link.canChoose())
+					}
+					replacement := &sessionWire{ctx: link.ctx, team: c, controls: link.controls}
+					if _, e := filterSessionLine(line, false, replacement); e != errInbound || reviewed != 1 {
+						t.Error("previously declined task could be submitted again after switching projects")
+					}
+				} else {
+					err = forwardInput(bytes.NewReader(line), false, link)
+				}
+				if (err == errInbound) != (mode == "decline") || (err != nil && err != errInbound) {
 					t.Fatalf("wrong local stop %v", err)
 				}
 				if guest.Len() != 0 || reviewed != 1 || sent > 1 || (sent == 1) != (mode == "decline-note") {

@@ -12,7 +12,7 @@ type projectCommand struct {
 	action  string
 	task    string
 	history string
-	blocked bool
+	refusal string
 }
 
 const handoffStart = "[Conversation context carried over from an earlier agent in this chat."
@@ -39,11 +39,13 @@ func chatCommand(frame fields, session string) (projectCommand, bool) {
 		if part.text("type") != "text" {
 			continue
 		}
-		if cmd, ok := projectText(part.text("text")); ok {
+		if cmd, ok := projectText(part.text("text")); ok || cmd.refusal != "" {
 			// No hidden blocks behind the preview, and no accidental delivery
 			// of a combined task to the previous project.
-			cmd.blocked = len(parts) != 1
-			return cmd, !cmd.blocked
+			if len(parts) != 1 && cmd.refusal == "" {
+				cmd.refusal = "附件与任务均未发送。请单独发送项目命令，选定后再附上文件。"
+			}
+			return cmd, cmd.refusal == ""
 		}
 	}
 	return projectCommand{}, false
@@ -59,16 +61,26 @@ func projectText(body string) (projectCommand, bool) {
 		k += len(handoffEnd)
 		cmd.history, body = body[:k]+"\n\n", body[k:]
 	}
-	head, task, _ := strings.Cut(strings.TrimSpace(body), "\n")
-	switch strings.TrimSpace(head) {
+	head, task, _ := strings.Cut(strings.TrimLeft(body, " \t\r\n"), "\n")
+	head = strings.TrimSpace(head)
+	if strings.Trim(task, " \t\r\n") == "" {
+		task = ""
+	}
+	switch head {
 	case "当前项目", "退出项目":
 		if task != "" {
+			if head == "退出项目" {
+				cmd.refusal = "尚未退出项目，本次任务未发送。请单独发送「退出项目」，看到纯聊天提示后再发任务。"
+				return cmd, false
+			}
 			return projectCommand{}, false
 		}
-		cmd.action = strings.TrimSpace(head)
+		cmd.action = head
 	case "选项目", "选择项目", "切换项目":
 		cmd.action = "选项目"
-		cmd.task = strings.TrimSpace(task)
+		// Use the same text for the Mac preview and the SDK, including code
+		// indentation. Only normalize Windows line endings.
+		cmd.task = strings.ReplaceAll(task, "\r\n", "\n")
 	default:
 		return projectCommand{}, false
 	}
