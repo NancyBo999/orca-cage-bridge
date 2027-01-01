@@ -32,6 +32,7 @@ make package
 | --- | --- |
 | `main.go`、`bridge.go`、`policy.go` | 本机入口、子进程、Cage 状态与挂载校验 |
 | `args.go`、`chatmode.go`、`stream.go`、`frames.go` | 启动参数、受限模式、控制消息和完整帧的并发传输 |
+| `progress.go`、`progress_test.go` | 将真实思考事件映射到 Orca 原生计时行，检查中断、摘要合并和不同估计来源 |
 | `host.go`、`team.go`、`wire.go` | 用户确认、目标聊天、回执和 SDK MCP |
 | `report.go`、`refusal.go` | 识别正式委派、授权、拒绝与单次汇报 |
 | `check.go`、`projects.go`、`install.go` | 自检、项目交集、安装与回退 |

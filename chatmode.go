@@ -34,5 +34,6 @@ func (v invocation) chatOnly() invocation {
 	settings["permissions"] = map[string]any{"deny": []string{"Read(//**)", "Edit(//**)", "Write(//**)"}}
 	clean, _ := json.Marshal(settings)
 	args = append(args, "--tools", "", "--restricted", "--disable-slash-commands", "--strict-mcp-config", "--setting-sources", "", "--permission-mode", "default", "--settings", string(clean), "--system-prompt", noFilesPrompt)
-	return invocation{"chat-only", args}
+	v.kind, v.args = "chat-only", args
+	return v
 }

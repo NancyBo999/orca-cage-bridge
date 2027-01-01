@@ -17,6 +17,7 @@ type sessionWire struct {
 	sdk, guest *frameWriter
 	team       *team
 	limited    bool
+	progress   *thinkingProgress
 	mu         sync.Mutex
 	wg         sync.WaitGroup
 	cancel     context.CancelFunc
@@ -45,9 +46,28 @@ func (l *sessionWire) interrupt(id string) {
 }
 func (l *sessionWire) wait() { l.wg.Wait() }
 
+func (l *sessionWire) receive(line []byte) error {
+	if l.progress == nil {
+		return l.route(line)
+	}
+	note, before := l.progress.observe(line)
+	if before && note != nil {
+		if err := l.sdk.send(note); err != nil {
+			return err
+		}
+	}
+	if err := l.route(line); err != nil {
+		return err
+	}
+	if !before && note != nil {
+		return l.sdk.send(note)
+	}
+	return nil
+}
+
 // The SDK MCP transport uses nested JSON-RPC over the same child stdio.
 // The fixed server exists only inside this particular provider process.
-func (l *sessionWire) receive(line []byte) error {
+func (l *sessionWire) route(line []byte) error {
 	if l.team == nil || (!bytes.Contains(line, []byte("control_request")) && !bytes.Contains(line, []byte("control_cancel_request")) && !bytes.Contains(line, []byte("mcp_response"))) {
 		return l.sdk.send(line)
 	}

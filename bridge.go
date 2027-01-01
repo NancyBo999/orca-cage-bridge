@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-var version = "1.1.0"
+var version = "1.2.0"
 
 type bridge struct {
 	home, dir       string
@@ -193,6 +193,9 @@ func (b bridge) relay(parent context.Context, dir string, launch invocation) (in
 		return 74, errGuest
 	}
 	wire := &sessionWire{ctx: ctx, sdk: sdk, guest: &frameWriter{dst: stdin}, team: b.team, limited: launch.kind == "chat-only"}
+	if b.team != nil && launch.nativeSession() && launch.progressSession != "" {
+		wire.progress = &thinkingProgress{session: launch.progressSession, limited: wire.limited}
+	}
 	stdout := &frameOutput{emit: wire.receive}
 	cmd.Stdout = stdout
 	defer func() { cancel(); wire.wait(); wire.guest.close() }()

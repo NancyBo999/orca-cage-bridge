@@ -19,6 +19,14 @@ make install
 
 The installer only updates the adapter and its previous-version backup. It does not edit Orca settings, mount a project, sign you in or send a prompt.
 
+## Thinking progress and resuming
+
+From 1.2.0, expand the native thinking timer in an Orca chat to check the workspace mode and any estimated thinking tokens. The timer starts when the bridge sees a supported thinking block. Token estimates are cumulative samples within one block. They do not measure completion or exact billing. The final summary replaces the bridge annotation when Claude provides one. Some models return it only after thinking ends. [Progress](thinking-progress.png) and [summary](thinking-summary.png) show one simulated turn in Orca Web.
+
+Use `--no-bridge-progress` in Claude Arguments to disable annotations for new sessions. The adapter sends no extra prompts. Orca may retain annotations when a turn ends without a summary.
+
+Stop ends generation. Continue in the same chat with the same Claude workspace to reuse available session history. Check file changes and tool results first. The timer cannot restore unfinished reasoning.
+
 ## Project access
 
 Inside a verified shared workspace, Claude can use the tools and files permitted by Cage. For a recognized local native chat outside those mounts, the adapter uses an already authorized working directory with built-in tools, project settings, hooks and memory disabled. Inline content and conversation history still reach Claude. For file access, share the actual workspace in Cage and start a new Claude chat. A linked Git worktree may also require its Git metadata. Invalid network, account or mount state stops the provider.

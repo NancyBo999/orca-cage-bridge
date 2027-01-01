@@ -9,8 +9,9 @@ import (
 )
 
 type invocation struct {
-	kind string
-	args []string
+	kind            string
+	args            []string
+	progressSession string
 }
 
 var (
@@ -69,9 +70,9 @@ func parseLaunch(argv []string) (invocation, error) {
 	if len(argv) == 1 {
 		switch argv[0] {
 		case "-v", "-V", "--version":
-			return invocation{"info", []string{"--version"}}, nil
+			return invocation{kind: "info", args: []string{"--version"}}, nil
 		case "-h", "--help":
-			return invocation{"info", []string{"--help"}}, nil
+			return invocation{kind: "info", args: []string{"--help"}}, nil
 		case "--doctor", "--bridge-version", "--projects", "--check", "--install", "--rollback":
 			return invocation{kind: argv[0]}, nil
 		}
@@ -79,6 +80,7 @@ func parseLaunch(argv []string) (invocation, error) {
 	seen := make(map[string]bool)
 	var out []string
 	var probe bool
+	var sid, display string
 	mode := "default"
 	for i := 0; i < len(argv); i++ {
 		k, v, inline := strings.Cut(argv[i], "=")
@@ -90,6 +92,11 @@ func parseLaunch(argv []string) (invocation, error) {
 		}
 		seen[k] = true
 		switch k {
+		case "--no-bridge-progress":
+			if inline {
+				return invocation{}, errArgs
+			}
+			continue
 		case "--print", "--verbose", "--include-partial-messages", "--replay-user-messages", "--no-session-persistence",
 			"--restricted", "--disable-slash-commands", "--fork-session", "--strict-mcp-config", "--dangerously-skip-permissions", "--allow-dangerously-skip-permissions":
 			if inline {
@@ -147,6 +154,9 @@ func parseLaunch(argv []string) (invocation, error) {
 			if !sessionID.MatchString(v) {
 				return invocation{}, errArgs
 			}
+			sid = v
+		case "--thinking-display":
+			display = v
 		case "--permission-prompt-tool":
 			if v != "stdio" {
 				return invocation{}, errArgs
@@ -165,9 +175,13 @@ func parseLaunch(argv []string) (invocation, error) {
 		return invocation{}, errArgs
 	}
 	if probe && seen["--print"] && !seen["--session-id"] && !seen["--resume"] && !seen["--permission-prompt-tool"] {
-		return invocation{"catalog", catalogArgs()}, nil
+		return invocation{kind: "catalog", args: catalogArgs()}, nil
 	}
-	return invocation{"chat", append(out, "--strict-mcp-config", "--permission-mode", mode)}, nil
+	v := invocation{kind: "chat", args: append(out, "--strict-mcp-config", "--permission-mode", mode)}
+	if seen["--include-partial-messages"] && !seen["--no-bridge-progress"] && (display == "summarized" || display == "highlights") {
+		v.progressSession = sid
+	}
+	return v, nil
 }
 
 func permissionMode(s string) (string, bool) {

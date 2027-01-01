@@ -57,6 +57,9 @@ func filterSessionLine(line []byte, probe bool, wire *sessionWire) ([]byte, erro
 				if err := wire.admitWorker(msg["message"]); err != nil {
 					return nil, err
 				}
+				if wire.progress != nil {
+					wire.progress.submitted()
+				}
 			}
 			return line, nil
 		case "control_response", "keep_alive", "control_cancel_request":
@@ -82,6 +85,9 @@ func filterSessionLine(line []byte, probe bool, wire *sessionWire) ([]byte, erro
 	} else {
 		if wire != nil && wire.limited && (subtype == "rewind_files" || subtype == "seed_read_state") {
 			return nil, &requestDenied{id, "纯聊天模式没有项目文件权限"}
+		}
+		if wire != nil && wire.progress != nil {
+			wire.progress.control(req)
 		}
 		if wire != nil && subtype == "interrupt" {
 			wire.interrupt("")

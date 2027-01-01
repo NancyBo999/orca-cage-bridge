@@ -23,7 +23,7 @@ case "$ver" in ''|*[!0-9.]* ) exit 1 ;; esac
 name="Orca-Cage-Bridge-$ver-macOS"
 cp README.md LICENSE SECURITY.md "$work/bundle/"
 mkdir "$work/bundle/docs"
-cp docs/*.md docs/model-picker.png "$work/bundle/docs/"
+cp docs/*.md docs/model-picker.png docs/thinking-progress.png docs/thinking-summary.png "$work/bundle/docs/"
 cp docs/快速开始.txt "$work/bundle/"
 cp scripts/安装或更新.command scripts/检查连接.command scripts/恢复上一版.command "$work/bundle/"
 chmod 700 "$work/bundle/"*.command
