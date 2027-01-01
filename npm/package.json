@@ -1,0 +1,45 @@
+{
+  "name": "orca-cage-bridge",
+  "version": "1.4.0",
+  "private": true,
+  "description": "Install Orca Cage Bridge for macOS. Use Claude Code in a Claude Cage VM from Orca chat.",
+  "bin": {
+    "orca-cage-bridge": "cli.cjs"
+  },
+  "files": [
+    "cli.cjs",
+    "bundle.zip",
+    "digest.txt"
+  ],
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "arm64",
+    "x64"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NancyBo999/orca-cage-bridge.git",
+    "directory": "npm"
+  },
+  "homepage": "https://github.com/NancyBo999/orca-cage-bridge#readme",
+  "bugs": {
+    "url": "https://github.com/NancyBo999/orca-cage-bridge/issues"
+  },
+  "keywords": [
+    "orca",
+    "claude-code",
+    "claude-cage",
+    "macos",
+    "cli"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}

@@ -2,11 +2,18 @@ Orca Cage Bridge · macOS
 
 初次安装
 1. 在 Cage 内登录 Claude，检查网络，至少共享一个可信目录或专用空目录。
-2. 解压可信安装包，双击“安装或更新.command”。无需管理员权限。若 macOS 拦截未公证程序，请参考 README.md 从可信源码构建。
+2. 解压可信安装包，双击“安装或更新.command”。无需管理员权限。若 macOS 拦截未公证程序，请参考 docs/install.md 从可信源码构建。
 3. 打开 Orca → 设置 → 智能体 → Claude，把打开方式设为聊天。
 4. 打开 Claude 详情，在命令栏粘贴安装程序显示的完整路径，参数留空。
 5. 搜索“检查 Claude 用量”并关闭。不要在 Mac 端登录 Claude。
 6. 首次设置或修改命令后，新开一条本机 Claude 聊天。旧连接可能仍沿用原设置。
+7. 单独发「当前项目」。看到「Cage 桥接」的本机回执后即可继续。看到纯聊天时可以先点按钮或发「选项目」。
+
+如果用 npm 安装，在 Mac 终端中依次运行下面三行，然后从第 3 步继续。需要 Node.js 18 或更高版本。
+npm install -g orca-cage-bridge
+orca-cage-bridge verify
+orca-cage-bridge install
+可选按钮用 orca-cage-bridge button 启用。命令栏填安装后显示的完整路径，末尾为 orca-cage-claude。
 
 日常使用
 在 Orca 输入框下方点击模型名，选择 Claude。已有共享的工作区可操作文件。

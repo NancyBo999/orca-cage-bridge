@@ -1,25 +1,62 @@
 # Orca Cage Bridge for macOS
 
-[中文](../README.md) · [Design and compatibility](design.md) · [Security](../SECURITY.md)
+[中文首页](../README.md) · [macOS ZIP](https://github.com/NancyBo999/orca-cage-bridge/releases/download/v1.4.0/Orca-Cage-Bridge-1.4.0-macOS.zip) · [npm](https://www.npmjs.com/package/orca-cage-bridge) · [Release notes](https://github.com/NancyBo999/orca-cage-bridge/releases/tag/v1.4.0) · [Security](../SECURITY.md)
 
-Use the Claude account inside a Claude Cage VM from the native Orca chat and model picker. The adapter is a standalone executable. It requires no background service, side panel, host Claude login or changes to either application bundle.
+Use Claude Code in a Claude Cage VM from Orca’s native chat. Choose a shared folder without leaving the conversation, review file edits in Orca, and switch back to Codex or Gemini between turns. Claude sign-in stays in the VM.
 
-## Install
+## Before you install
 
-1. Install [Orca](https://github.com/stablyai/orca) in `/Applications/Orca.app` and [Claude Cage](https://github.com/Lee-xeo/Claude-Cage) in `~/Applications/Cage.app`. Start Cage, pass its network checks and sign in to Claude inside the VM. Share at least one trusted folder in Cage. A dedicated empty directory works for text chat.
-2. Extract a trusted macOS archive and open `安装或更新.command` (install or update). Binaries are ad hoc signed and have no Apple notarization. Alternatively, build from a reviewed source tree with Go 1.23+ and Xcode Command Line Tools.
-3. In Orca settings, set **Claude** to **Chat**. Open its details, paste the absolute executable path printed by the check into **Command** and leave **Arguments** empty. Turn off the host Claude usage check. Keep Claude login and account renewal inside Cage.
-4. Open a local chat. Choose Claude in the usual model picker. Switch back to Codex or Gemini from the same menu between turns. Orca controls how much prior context is handed off.
+- Install [Orca](https://github.com/stablyai/orca) at `/Applications/Orca.app` and [Claude Cage](https://github.com/Lee-xeo/Claude-Cage) at `~/Applications/Cage.app`.
+- Start Cage, complete the network checks, sign in to Claude in the VM and select a default account. Share at least one trusted folder in Cage. A dedicated empty folder works for text chat.
+- The 1.4.0 bridge and 1.0.1 button were tested on Apple Silicon with Orca 1.4.329, Cage 0.2.9 and Claude Code 2.1.358. The Intel build passed architecture and signature checks. It has yet to run on an Intel Mac. This is an independent community project.
+
+## Install on your Mac
+
+Choose one method. Use a normal account without `sudo`. Both prebuilt options contain the same universal binary with an ad hoc signature and no Apple notarization.
+
+### npm
+
+With Node.js 18 or newer, run the following commands in Terminal.
 
 ```sh
-# From the source tree
+npm install -g orca-cage-bridge
+orca-cage-bridge verify
+orca-cage-bridge install
+```
+
+The npm package adds a CLI with no install hooks. `verify` checks the embedded ZIP, architecture and signature. `install` runs the enclosed installer and checks the Cage connection. If your registry mirror is behind, specify `--registry=https://registry.npmjs.org/` for this download. A [standalone npm archive](https://github.com/NancyBo999/orca-cage-bridge/releases/download/v1.4.0/orca-cage-bridge-1.4.0.tgz) is also available.
+
+### Finder
+
+Download the [macOS ZIP](https://github.com/NancyBo999/orca-cage-bridge/releases/download/v1.4.0/Orca-Cage-Bridge-1.4.0-macOS.zip) and its [SHA-256 file](https://github.com/NancyBo999/orca-cage-bridge/releases/download/v1.4.0/Orca-Cage-Bridge-1.4.0-macOS.zip.sha256) into the same folder. In that folder, run the check below. Proceed only if it prints `OK`. Extract the entire ZIP, then open **安装或更新.command** (Install or Update). If macOS blocks the launcher, review the source and build locally.
+
+```sh
+shasum -a 256 -c Orca-Cage-Bridge-1.4.0-macOS.zip.sha256
+```
+
+### Build from source
+
+Install [Go 1.23+](https://go.dev/doc/install), Git and Xcode Command Line Tools. `make install` runs the tests and builds for your current architecture.
+
+```sh
+git clone --branch v1.4.0 --depth 1 https://github.com/NancyBo999/orca-cage-bridge.git
+cd orca-cage-bridge
 make install
 "$HOME/.local/bin/orca-cage-claude" --check
 ```
 
-The installer only updates the adapter and its previous-version backup. It does not edit Orca settings, mount a project, sign you in or send a prompt. The installer requires real, user-owned `~/.local` and `~/.local/bin` directories without group or other write access. It can create missing directories. After the first setup or a command change, start a new local Claude chat. An older connection may still use the prior executable.
+All methods install the bridge under `~/.local/bin` and preserve one previous version when available. The installer requires user-owned `~/.local` and `~/.local/bin` directories with no symlinks or group or other write access. It creates missing directories. It leaves Orca settings, Cage shares and optional plugins alone.
 
-For the optional button, source users can run `make button-test` and `make button-inspect`, then `/Applications/Orca.app/Contents/Resources/bin/orca plugin install ./button --environment local --json` from the repository root. Review the trusted worker, its `workspace:read` access, the command, the status bar item and the path before using the exact approval command Orca returns. Double-click installers require a complete extracted macOS bundle. Updating the bridge leaves the plugin unchanged.
+## Connect Orca and try a project
+
+1. Go to **Settings → Agents → Claude** and select **Chat**. Open Claude details, paste the **absolute path** printed by the installer into **Command** and leave **Arguments** empty. The path ends in `/.local/bin/orca-cage-claude`. The npm command is only an installer. Turn off the host Claude usage check.
+2. Start a **new local Claude chat** after setup or any command change. Send `当前项目` alone. Look for **Cage 桥接** in the local receipt. `纯聊天` means text-only mode. The project commands are in Chinese even when Orca uses English.
+3. Send `选项目` (choose project). Check the chat and directory in the Mac dialog, click **使用此项目** (use this project), and wait for **已选项目** (selected). Then ask Claude to read the README or propose a small change. Review the target file and any approval prompts.
+4. To add the optional **选择项目** (choose project) button, run `orca-cage-bridge button` in an interactive Mac terminal or open **启用选择项目按钮.command** in the extracted ZIP. Review the local worker’s access before approving. You can keep using text commands without the plugin.
+
+<p align="center"><img src="project-button-dialog.png" width="510" alt="Mac project picker showing the chat name and a fictional shared folder"></p>
+
+For a source install of the button, run `make button-test` and `make button-inspect`, then `/Applications/Orca.app/Contents/Resources/bin/orca plugin install ./button --environment local --json` from the repository root. Review the trusted worker, its `workspace:read` access, the command, the status bar item and the path before using the exact approval command Orca returns.
 
 ## Thinking progress and resuming
 
@@ -60,8 +97,8 @@ Ask Claude to use `orca_team`'s `consult` tool to request a short independent an
 
 Double-click `检查连接.command` to check connectivity or use `可用项目.command` to list matched projects. Run `--check` from a specific folder to test the guest handshake, model list and tool registration without sending prompts. `--doctor` requires the current directory to be mounted. Both `--check` and `--projects` print local paths.
 
-For compatibility reports run `"$HOME/.local/bin/orca-cage-claude" --support` in the relevant directory or open `诊断报告.command`. Review and share just the JSON line. It contains schema and tool versions, architecture, directory mode, model count, status and exit code. No automatic upload takes place. Keep security reports private.
+For compatibility reports run `"$HOME/.local/bin/orca-cage-claude" --support` in the relevant directory or open `诊断报告.command`. Review and share just the JSON line. It contains schema and tool versions, architecture, directory mode, model count, status and exit code. No automatic upload takes place. Use [private vulnerability reporting](https://github.com/NancyBo999/orca-cage-bridge/security/advisories/new) for security issues. Leave out tokens, real paths, logs and chat content.
 
-Use the same installer for updates. To recover a previous build, run `"$HOME/.local/bin/orca-cage-claude" --rollback` or open `恢复上一版.command` and enter Y. New processes use the replacement. Existing ones keep running. If an upstream release changes critical API behavior, inspect the new versions and compatibility notes before retrying. There is no automatic update service.
+For npm updates, run `npm install -g orca-cage-bridge@latest` followed by `orca-cage-bridge install`. For ZIP updates, use the new installer. Update the optional button separately. To recover a previous build, run `"$HOME/.local/bin/orca-cage-claude" --rollback` or open `恢复上一版.command` and enter Y. New processes use the replacement. Existing ones keep running. If an upstream release changes critical API behavior, inspect the new versions and compatibility notes before retrying. There is no automatic update service.
 
-To remove the bridge, finish active work, disable the optional plugins and disable the Claude integration in Orca. Remove only the executable and its sibling `.orca-cage-claude.previous` if present. Keep host login and host usage discovery disabled if your Claude account must stay in Cage. No VM data needs to be deleted.
+`npm uninstall -g orca-cage-bridge` removes only the npm CLI. To remove the bridge, finish active work, disable the optional plugins and disable the Claude integration in Orca. Remove only the executable and its sibling `.orca-cage-claude.previous` if present. Keep host login and host usage discovery disabled if your Claude account must stay in Cage. No VM data needs to be deleted.

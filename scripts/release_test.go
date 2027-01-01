@@ -46,7 +46,7 @@ func TestReleaseManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, path := range []string{"bin/orca-cage-claude", "README.md", "LICENSE", "SECURITY.md", "快速开始.txt", "安装或更新.command", "诊断报告.command",
-		"button.sha256", "button/.gitignore", "button/.gitattributes", "button/src/worker.test.mjs", "docs/project-button-dialog.png"} {
+		"button.sha256", "button/.gitignore", "button/.gitattributes", "button/src/worker.test.mjs", "docs/project-button-dialog.png", "docs/install.md"} {
 		data, err := os.ReadFile(filepath.Join(dst, path))
 		if err != nil {
 			t.Fatal(err)

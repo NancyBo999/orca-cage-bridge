@@ -2,7 +2,7 @@ NAME := orca-cage-claude
 ORCA_BIN ?= /Applications/Orca.app/Contents/Resources/bin/orca
 export PROJECT ORCA_BIN
 
-.PHONY: all build test smoke install package source rollback plugin-test button-test button-inspect require-orca require-macos release-check
+.PHONY: all build test smoke install package source rollback plugin-test button-test button-inspect require-orca require-macos release-check npm-package npm-test
 all: test build
 
 require-macos:
@@ -38,8 +38,14 @@ package: require-orca test button-test
 source: require-macos
 	@/bin/sh scripts/package-source.sh
 
-release-check: plugin-test package
-	@echo "已验证主程序、两个可选插件及解压后的安装包。未安装或上传。"
+npm-test: require-macos
+	@node --test scripts/npm-cli.test.cjs
+
+npm-package: package npm-test
+	@node scripts/package-npm.mjs
+
+release-check: plugin-test npm-package
+	@echo "已验证主程序、两个可选插件、macOS 安装包和 npm 离线安装。未改日常配置或上传。"
 
 plugin-test: button-test
 	@cd plugin && "$$ORCA_BIN" plugin types . --json && \

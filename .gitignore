@@ -6,3 +6,8 @@
 .env*
 coverage.out
 *.test
+/npm/bundle.zip
+/npm/digest.txt
+node_modules/
+*.tgz
+.npmrc

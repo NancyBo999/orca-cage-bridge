@@ -15,7 +15,7 @@ import (
 // The two tests and two dotfiles belong to Orca's plugin content hash.
 var releaseFiles = []string{
 	"README.md", "LICENSE", "SECURITY.md", "CONTRIBUTING.md", "CHANGELOG.md",
-	"docs/快速开始.txt", "docs/design.md", "docs/english.md", "docs/operations.md",
+	"docs/快速开始.txt", "docs/install.md", "docs/design.md", "docs/english.md", "docs/operations.md",
 	"docs/model-picker.png", "docs/project-picker.png", "docs/project-button-dialog.png",
 	"docs/thinking-progress.png", "docs/thinking-summary.png",
 	"button/README.md", "button/orca-plugin.json", "button/.gitignore", "button/.gitattributes",

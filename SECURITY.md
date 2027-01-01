@@ -1,8 +1,13 @@
 # 安全边界与问题报告
 
+遇到权限、账号或数据泄露问题，请[向维护者私下报告](https://github.com/NancyBo999/orca-cage-bridge/security/advisories/new)。不要提交公开 Issue。
+
+For a security or privacy issue, [report it privately on GitHub](https://github.com/NancyBo999/orca-cage-bridge/security/advisories/new). Include affected versions, a sanitized reproduction and the expected permission boundary. Omit credentials, real paths, chat content and logs.
+
 ## 使用前请确认
 
 - 只在你信任的 Mac 用户账户和本机 Orca、Cage 环境中使用。从可信来源取得程序并核对校验值。仓库提供源码构建和离线测试。包内摘要与 ad hoc 签名只能帮助发现损坏，不能证明发布者身份。
+- 官方分发入口为本仓库的 [GitHub Releases](https://github.com/NancyBo999/orca-cage-bridge/releases) 和 [npm 的 orca-cage-bridge](https://www.npmjs.com/package/orca-cage-bridge)。npm 包不含安装钩子或第三方依赖。运行 `install` 和 `button` 才会分别启动本地安装脚本。请核对包名、来源和插件权限，避免用管理员权限执行。
 - 在 Cage 内完成登录、续签、网络配置、目录分享和撤销。桥接不会把虚拟机中的登录凭据导出到 Mac Claude，不自动安装或登录 Mac Claude。Orca 仍可能通过 Claude 控制协议看到账号元数据，例如邮箱和可用模型。
 - 只共享必要的项目。共享项目内的 Claude 可能有读写和命令执行能力，也会受到该项目的 Claude 设置、指令和 Cage 自身配置影响。不要共享整个用户目录。需要处理不可信代码时，优先用一次性副本和最小权限。
 - 桥接是协议适配器。虚拟机、挂载、网络隔离和实际文件权限由 Cage 与操作系统执行。对已有权限的复查存在时间间隔，无法取代上游的原子授权。不要在启动过程中移动目录或改变共享关系。
@@ -51,4 +56,4 @@ Claude 发出的 `consult` 只支持同一本机工作区的新 Codex 或 Gemini
 
 普通兼容性问题可附上 `--support` 的单行 JSON。它包含软件版本、架构、工作模式、模型数量和分类结果。分享前请评估这些配置是否敏感。只复制核对后的 JSON，终端提示符和窗口标题也可能包含真实路径。
 
-遇到疑似敏感信息泄露时，先停止相关聊天，撤销受影响的共享或凭据。通过仓库维护者的私密渠道报告，若仓库启用了 GitHub 私下漏洞报告，可使用 Security 页面的对应入口。请只提供最小复现步骤和脱敏后的版本号、退出码。不要公开上传日志、令牌、账号、真实路径、聊天、配对二维码、项目文件或未经处理的截图。
+遇到疑似敏感信息泄露时，先停止相关聊天，撤销受影响的共享或凭据。使用 [GitHub 私下漏洞报告](https://github.com/NancyBo999/orca-cage-bridge/security/advisories/new)，提供最小复现步骤和脱敏后的版本号、退出码。不要上传日志、令牌、账号、真实路径、聊天、配对二维码、项目文件或未经处理的截图。
