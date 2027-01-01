@@ -1,0 +1,32 @@
+{
+  "manifestVersion": 2,
+  "id": "claude-cage",
+  "name": "Claude Cage",
+  "version": "1.1.0",
+  "description": "查看 Cage 共享状态，检查虚拟机、网络与账号，打开已授权的本机工作区。",
+  "engines": {
+    "orca": ">=1.4.329"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "claude-cage",
+        "title": "Claude Cage",
+        "icon": "blocks",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    }
+  ]
+}

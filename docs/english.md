@@ -1,0 +1,41 @@
+# Orca Cage Bridge for macOS
+
+[中文](../README.md) · [Design and compatibility](design.md) · [Security](../SECURITY.md)
+
+Use the Claude account inside a Claude Cage VM from the native Orca chat and model picker. The adapter is a standalone executable. It requires no background service, side panel, host Claude login or changes to either application bundle.
+
+## Install
+
+1. Install [Orca](https://github.com/stablyai/orca) in `/Applications/Orca.app` and [Claude Cage](https://github.com/Lee-xeo/Claude-Cage) in `~/Applications/Cage.app`. Start Cage, pass its network checks and sign in to Claude inside the VM. Share at least one trusted folder in Cage. A dedicated empty directory works for text chat.
+2. Extract a trusted macOS archive and open `安装或更新.command` (install or update). Binaries are ad hoc signed and have no Apple notarization. Alternatively, build from a reviewed source tree with Go 1.23+ and Xcode Command Line Tools.
+3. In Orca settings, set **Claude** to **Chat**. Open its details, paste the absolute executable path printed by the check into **Command** and leave **Arguments** empty. Turn off the host Claude usage check. Keep Claude login and account renewal inside Cage.
+4. Open a local chat. Choose Claude in the usual model picker. Switch back to Codex or Gemini from the same menu between turns. Orca controls how much prior context is handed off.
+
+```sh
+# From the source tree
+make install
+"$HOME/.local/bin/orca-cage-claude" --check
+```
+
+The installer only updates the adapter and its previous-version backup. It does not edit Orca settings, mount a project, sign you in or send a prompt.
+
+## Project access
+
+Inside a verified shared workspace, Claude can use the tools and files permitted by Cage. For a recognized local native chat outside those mounts, the adapter uses an already authorized working directory with built-in tools, project settings, hooks and memory disabled. Inline content and conversation history still reach Claude. For file access, share the actual workspace in Cage and start a new Claude chat. A linked Git worktree may also require its Git metadata. Invalid network, account or mount state stops the provider.
+
+## Collaboration
+
+Ask Claude to use `orca_team`'s `consult` tool to request a short independent answer from Gemini or Codex. You may also ask Codex to use Orca's `worker-start` in the current workspace, have Claude consult Gemini and send a single `report` to the original coordinator.
+
+- For a recognized local worker assignment, Orca first creates a task. The bridge checks its owner and workspace before presenting the task to you on the Mac. Only **仅允许这一次** (allow once) forwards it to Claude. **拒绝并回报** sends a fixed refusal to the original coordinator, which may wake it. **取消** cancels without a bridge report. The coordinator may have to close a pending task.
+- Each outgoing `consult` from Claude has a separate one-time Mac prompt. Orca may first ask for native tool permission. Check the exact task and target each time. The target opens in a new chat in the same workspace. It retains its own Mac tool and file permissions, even when Claude is in text-only mode. Models may bill usage.
+- These controls apply to the recognized Claude worker protocol and this bridge's tools. They cannot govern arbitrary messages from other agents. Keep your normal per-agent permission controls. Do not send secrets. Consult text can appear briefly in local process arguments.
+- Uncertain delivery, mixed transcripts or incomplete receipts stop the handoff. Inspect the target chat before retrying. A timeout does not stop an already submitted task.
+
+## Maintenance
+
+Double-click `检查连接.command` to check connectivity and list matched projects. Run `--check` from a specific folder to test the guest handshake, model list and tool registration without sending prompts. `--doctor` requires the current directory to be mounted. `--projects` prints local paths, which should be redacted before sharing.
+
+Use the same installer for updates. To recover a previous build, run `"$HOME/.local/bin/orca-cage-claude" --rollback` or open `恢复上一版.command` and enter Y. New processes use the replacement. Existing ones keep running. If an upstream release changes critical API behavior, inspect the new versions and compatibility notes before retrying. There is no automatic update service.
+
+To remove the bridge, finish active work and disable the Claude integration in Orca. Remove only the executable and its sibling `.orca-cage-claude.previous` if present. Keep host login and host usage discovery disabled if your Claude account must stay in Cage. No VM data needs to be deleted.
