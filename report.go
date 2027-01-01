@@ -52,6 +52,9 @@ func (l *sessionWire) admitWorker(raw json.RawMessage) error {
 		!strings.Contains(intro, "Your Orca session ID is: orca_session_id:"+l.team.id) {
 		return nil // ordinary conversation, including handoff history from another session
 	}
+	if l.selected {
+		return errInbound
+	}
 	spec = strings.Trim(spec, "\n")
 	pairs := dispatchPair.FindAllStringSubmatch(intro, -1)
 	if len(pairs) == 0 || hasOther || !visibleText(spec, 32000) || !safeTask(l.team.dir) || strings.Contains(l.team.dir, "\n") {

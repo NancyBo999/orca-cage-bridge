@@ -126,7 +126,7 @@ func (b bridge) check(ctx context.Context, s snapshot) (int, error) {
 		return 77, err
 	}
 	if err != nil {
-		mode = "纯聊天 · 本机目录未共享，Claude 无项目文件工具"
+		mode = "纯聊天 · 本机目录未共享。切到 Claude 后发送「选项目」可选择已共享目录"
 	}
 	dir, err := b.verify(ctx, s, err != nil)
 	if err != nil {

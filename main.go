@@ -31,7 +31,7 @@ func main() {
 		os.Exit(72)
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-	b := bridge{home: home, dir: cwd, orcaPath: orcaCLI, in: os.Stdin, out: os.Stdout, diagnostic: os.Stderr, timeout: 8 * time.Second, poll: 10 * time.Second}
+	b := bridge{home: home, choose: showProjectDialog, dir: cwd, orcaPath: orcaCLI, in: os.Stdin, out: os.Stdout, diagnostic: os.Stderr, timeout: 8 * time.Second, poll: 10 * time.Second}
 	b.team = localTeam(home, cwd, os.Getenv)
 	code := b.run(ctx, os.Args[1:])
 	cancel()

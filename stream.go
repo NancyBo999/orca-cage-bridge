@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -83,8 +84,8 @@ func filterSessionLine(line []byte, probe bool, wire *sessionWire) ([]byte, erro
 		}
 		req = fields{"subtype": req["subtype"]}
 	} else {
-		if wire != nil && wire.limited && (subtype == "rewind_files" || subtype == "seed_read_state") {
-			return nil, &requestDenied{id, "纯聊天模式没有项目文件权限"}
+		if wire != nil && (wire.limited || wire.selected) && (subtype == "rewind_files" || subtype == "seed_read_state") {
+			return nil, &requestDenied{id, "当前模式不能使用原工作区的文件检查点"}
 		}
 		if wire != nil && wire.progress != nil {
 			wire.progress.control(req)
@@ -136,36 +137,17 @@ func pump(src io.Reader, dst io.Writer, probe bool) error {
 	return forwardInput(src, probe, &sessionWire{guest: &frameWriter{dst: dst}})
 }
 func forwardInput(src io.Reader, probe bool, wire *sessionWire) error {
+	return scanInput(src, func(line []byte) error { return wire.forward(line, probe) })
+}
+
+func scanInput(src io.Reader, receive func([]byte) error) error {
 	scanner := bufio.NewScanner(src)
-	// Orca can send an image and the text in one frame. Bound allocation
-	// without the default 64 KiB scanner limit.
 	scanner.Buffer(make([]byte, 64*1024), maxFrame)
 	for scanner.Scan() {
 		if len(scanner.Bytes()) == 0 {
 			continue
 		}
-		line, err := filterSessionLine(scanner.Bytes(), probe, wire)
-		if err != nil {
-			var refused *workerRefusal
-			if wire.sdk != nil && errors.As(err, &refused) {
-				if err := wire.localRefusal(scanner.Bytes(), refused); err != nil {
-					return err
-				}
-				continue
-			}
-			var denied *requestDenied
-			if wire.sdk != nil && errors.As(err, &denied) {
-				if err := wire.sdk.reply(denied.id, denied.Error()); err != nil {
-					return err
-				}
-				continue
-			}
-			return err
-		}
-		if line == nil {
-			continue
-		}
-		if err := wire.guest.send(line); err != nil {
+		if err := receive(scanner.Bytes()); err != nil {
 			return err
 		}
 	}
@@ -173,4 +155,26 @@ func forwardInput(src io.Reader, probe bool, wire *sessionWire) error {
 		return errFrame
 	}
 	return nil
+}
+
+func (wire *sessionWire) forward(raw []byte, probe bool) error {
+	line, err := filterSessionLine(raw, probe, wire)
+	if err != nil {
+		var refused *workerRefusal
+		if wire.sdk != nil && errors.As(err, &refused) {
+			return wire.localRefusal(raw, refused)
+		}
+		var denied *requestDenied
+		if wire.sdk != nil && errors.As(err, &denied) {
+			return wire.sdk.reply(denied.id, denied.Error())
+		}
+		return err
+	}
+	if line == nil {
+		return nil
+	}
+	if wire.controls != nil && !probe && bytes.Contains(raw, []byte(`"control_request"`)) {
+		wire.controls.track(raw)
+	}
+	return wire.guest.send(line)
 }

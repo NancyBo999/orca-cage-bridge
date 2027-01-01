@@ -1,7 +1,6 @@
 package main
 
 import (
-	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"sync"
@@ -12,6 +11,7 @@ import (
 type thinkingProgress struct {
 	session         string
 	limited         bool
+	project         string
 	mu              sync.Mutex
 	stopped, hidden bool
 	message         bool
@@ -52,13 +52,10 @@ func (p *thinkingProgress) control(req fields) {
 // reconciles the row with the original signed summary. Never create an
 // assistant message, change the signed block, or write to the guest.
 func (p *thinkingProgress) note(text string) []byte {
-	var id [16]byte
-	if _, err := rand.Read(id[:]); err != nil {
+	uuid := newMessageID()
+	if uuid == "" {
 		return nil
 	}
-	id[6] = id[6]&0x0f | 0x40
-	id[8] = id[8]&0x3f | 0x80
-	uuid := fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:])
 	data, _ := json.Marshal(map[string]any{
 		"type": "stream_event", "session_id": p.session, "uuid": uuid, "parent_tool_use_id": nil,
 		"event": map[string]any{"type": "content_block_delta", "index": p.index,
@@ -142,7 +139,9 @@ func (p *thinkingProgress) observe(line []byte) ([]byte, bool) {
 			p.fromSystem, p.partial = false, 0
 			scope := "共享项目"
 			if p.limited {
-				scope = "纯聊天，项目未共享"
+				scope = "纯聊天，发送「选项目」可编辑文件"
+			} else if p.project != "" {
+				scope = "已选项目 " + projectName(p.project)
 			}
 			return p.note("**Cage 桥接** · Claude 已开始思考 · " + scope + "\n\n"), false
 		case "content_block_delta":

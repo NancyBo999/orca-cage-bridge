@@ -11,19 +11,28 @@ func (v invocation) nativeSession() bool {
 	return slices.Contains(v.args, "--permission-prompt-tool") && (slices.Contains(v.args, "--session-id") || slices.Contains(v.args, "--resume"))
 }
 
-const noFilesPrompt = "You are Claude in an Orca chat. The selected Mac project is NOT mounted in Cage. Use only the conversation and inline content. No local file, command, project, plugin, previous workspace or memory access. Never claim a file was inspected or changed. If asked to work with files, explain that the user can share the project in Cage and open a new Claude chat. You may use the explicitly provided Orca team tools with user approval."
+const noFilesPrompt = "You are Claude in an Orca chat with file tools disabled. The working directory is only a launch location, not the user's project. Ignore it and any previous directory grants. Use only the conversation and inline content. No local file, command, project, plugin or memory access. Never claim a file was inspected or changed. For file tasks ask the user to send 选项目 on its own line in this same chat and choose their Cage-shared folder. If the folder is missing they must share it in Cage first. You may use the explicitly provided Orca team tools with user approval."
 
-func (v invocation) chatOnly() invocation {
-	args := []string{}
+func (v invocation) chatOnly() invocation { return v.restrictedMode(false) }
+
+// Never inherit an old project's hooks, settings or external tools. For a
+// user-selected project keep the original plan mode and explicit denials.
+func (v invocation) restrictedMode(files bool) invocation {
+	args := make([]string, 0, len(v.args)+12)
 	settings := map[string]any{}
 	for i := 0; i < len(v.args); i++ {
 		switch v.args[i] {
-		case "--setting-sources", "--tools", "--system-prompt", "--permission-mode":
+		case "--setting-sources", "--tools":
 			i++
 		case "--settings":
 			i++
-			_ = json.Unmarshal([]byte(v.args[i]), &settings) // parseLaunch already validated this value.
+			_ = json.Unmarshal([]byte(v.args[i]), &settings) // validated by parseLaunch
 		case "--restricted", "--strict-mcp-config", "--disable-slash-commands":
+		case "--system-prompt", "--permission-mode":
+			if files {
+				args = append(args, v.args[i], v.args[i+1])
+			}
+			i++
 		default:
 			args = append(args, v.args[i])
 		}
@@ -31,9 +40,25 @@ func (v invocation) chatOnly() invocation {
 	settings["disableAllHooks"] = true
 	settings["autoMemoryEnabled"] = false
 	settings["claudeMdExcludes"] = []string{"**/*"}
-	settings["permissions"] = map[string]any{"deny": []string{"Read(//**)", "Edit(//**)", "Write(//**)"}}
-	clean, _ := json.Marshal(settings)
-	args = append(args, "--tools", "", "--restricted", "--disable-slash-commands", "--strict-mcp-config", "--setting-sources", "", "--permission-mode", "default", "--settings", string(clean), "--system-prompt", noFilesPrompt)
-	v.kind, v.args = "chat-only", args
+	tools := "Read,Glob,Grep,Edit,Write"
+	v.kind = "selected-files"
+	if !files {
+		tools, v.kind = "", "chat-only"
+		settings["permissions"] = map[string]any{"deny": []string{"Read(//**)", "Edit(//**)", "Write(//**)"}}
+		args = append(args, "--permission-mode", "default", "--system-prompt", noFilesPrompt)
+	}
+	raw, _ := json.Marshal(settings)
+	v.args = append(args, "--tools", tools, "--restricted", "--disable-slash-commands", "--strict-mcp-config", "--setting-sources", "", "--settings", string(raw))
+	return v
+}
+
+func (v invocation) relaunch(files, resume bool) invocation {
+	v = v.restrictedMode(files)
+	if resume {
+		if i := slices.Index(v.args, "--session-id"); i >= 0 {
+			v.args[i] = "--resume"
+		}
+	}
+	v.args = append(v.args, "--system-prompt-snapshot", "off")
 	return v
 }

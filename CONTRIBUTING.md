@@ -13,7 +13,7 @@ make build
 make package
 ```
 
-- `make test` 运行 `go vet` 与 `go test -race -count=1`。测试启动隔离的模拟进程，覆盖流式传输、权限、委派校验、无效回执、安装与回退。需要本机 Go 1.23+ 和 Xcode 命令行工具。
+- `make test` 运行 `go vet` 与 `go test -race -count=1`。测试启动隔离的模拟进程，覆盖流式传输、权限、委派校验、无效回执、安装与回退。需要本机 Go 1.23+ 和 Xcode 命令行工具。项目切换测试用 `/usr/bin/python3` 模拟 Claude 子进程。
 - `make build` 生成当前架构的可执行文件。`make package` 在 `dist/` 生成双架构 macOS 压缩包及 SHA-256 文件，不会安装、提交或上传。
 - `make plugin-test` 用已安装的 Orca 生成临时类型，在本地执行可选侧栏的验证、测试与界面检查。`plugin/.orca` 是生成目录。
 - `make smoke PROJECT="/path/to/already-shared-project"` 需要本机 Node、Orca 捆绑的 Claude SDK 和已启动的 Cage。它检查已有挂载、账号、模型目录、模拟历史附件授权的拒绝、切换模型及调整强度，不提交用户消息。若 SDK 打包位置发生变化，先检查 `scripts/check-sdk.mjs`。
@@ -32,6 +32,8 @@ make package
 | --- | --- |
 | `main.go`、`bridge.go`、`policy.go` | 本机入口、子进程、Cage 状态与挂载校验 |
 | `args.go`、`chatmode.go`、`stream.go`、`frames.go` | 启动参数、受限模式、控制消息和完整帧的并发传输 |
+| `project_chat.go`、`project_picker.go`、`project_permission.go` | 本机命令、目录确认、文件审批路径核对 |
+| `project_session.go`、`project_controls.go`、`project_resume.go` | 同一聊天内更换子进程、握手、停止及重连 |
 | `progress.go`、`progress_test.go` | 将真实思考事件映射到 Orca 原生计时行，检查中断、摘要合并和不同估计来源 |
 | `host.go`、`team.go`、`wire.go` | 用户确认、目标聊天、回执和 SDK MCP |
 | `report.go`、`refusal.go` | 识别正式委派、授权、拒绝与单次汇报 |

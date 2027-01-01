@@ -12,6 +12,7 @@ type invocation struct {
 	kind            string
 	args            []string
 	progressSession string
+	session         string
 }
 
 var (
@@ -151,7 +152,7 @@ func parseLaunch(argv []string) (invocation, error) {
 				return invocation{}, errArgs
 			}
 		case "--session-id", "--resume":
-			if !sessionID.MatchString(v) {
+			if sid != "" || !sessionID.MatchString(v) {
 				return invocation{}, errArgs
 			}
 			sid = v
@@ -177,7 +178,7 @@ func parseLaunch(argv []string) (invocation, error) {
 	if probe && seen["--print"] && !seen["--session-id"] && !seen["--resume"] && !seen["--permission-prompt-tool"] {
 		return invocation{kind: "catalog", args: catalogArgs()}, nil
 	}
-	v := invocation{kind: "chat", args: append(out, "--strict-mcp-config", "--permission-mode", mode)}
+	v := invocation{kind: "chat", session: sid, args: append(out, "--strict-mcp-config", "--permission-mode", mode)}
 	if seen["--include-partial-messages"] && !seen["--no-bridge-progress"] && (display == "summarized" || display == "highlights") {
 		v.progressSession = sid
 	}

@@ -13,9 +13,10 @@ import (
 // Only the host knows about the Orca identity. Never give the guest a raw
 // CLI, an environment, a worktree/session selector or a transcript reader.
 type team struct {
-	id, dir string
-	call    func(context.Context, string, ...string) (json.RawMessage, error)
-	confirm func(context.Context, approval) decision
+	id, dir          string
+	profile, scratch string
+	call             func(context.Context, string, ...string) (json.RawMessage, error)
+	confirm          func(context.Context, approval) decision
 }
 type decision uint8
 
@@ -74,6 +75,7 @@ func (t *team) origin(ctx context.Context) (string, bool) {
 		Worktree struct {
 			ID, HostId, Path string
 			Address          struct{ Environment, Worktree string }
+			Identity         struct{ Key, ExecutionHostId, InstanceId string }
 		}
 	}
 	key := "id:" + p.WorktreeId
@@ -82,7 +84,11 @@ func (t *team) origin(ctx context.Context) (string, bool) {
 	}
 	w := result.Worktree
 	path, ok := realDir(w.Path)
-	return w.ID, ok && path == t.dir && w.HostId == "local" && w.ID == p.WorktreeId && w.Address.Environment == "local" && w.Address.Worktree == key
+	// Orca can resolve the same local workspace by id but return its stable identity.
+	i := w.Identity
+	stable := i.ExecutionHostId == "local" && sessionID.MatchString(i.InstanceId) &&
+		i.Key == "wt2:local:"+i.InstanceId && w.Address.Worktree == "identity:"+i.Key
+	return w.ID, ok && path == t.dir && w.HostId == "local" && w.ID == p.WorktreeId && w.Address.Environment == "local" && (w.Address.Worktree == key || stable)
 }
 
 type transcript struct {

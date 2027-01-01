@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-var version = "1.2.0"
+var version = "1.3.0"
 
 type bridge struct {
 	home, dir       string
@@ -23,6 +23,7 @@ type bridge struct {
 	out, diagnostic io.Writer
 	timeout, poll   time.Duration
 	team            *team
+	choose          projectChooser
 }
 
 var (
@@ -162,8 +163,16 @@ func (b bridge) start(ctx context.Context, args []string) (int, error) {
 		}
 		return 0, nil
 	}
+	base := launch
+	var marks chatMarkers
 	if launch.kind == "chat" && b.team != nil && launch.nativeSession() {
-		if _, err := s.authorized(b.dir); errors.Is(err, errShare) {
+		marks = b.team.chatMarkers(s, launch.session)
+		var detached bool
+		base, detached = marks.reconnect(launch)
+		launch = base
+		if detached {
+			launch = base.relaunch(false, false)
+		} else if _, err := s.authorized(b.dir); errors.Is(err, errShare) {
 			// Never let Cage's implicit project sharing see this directory.
 			// Use an already mounted workspace with all file tools disabled.
 			launch = launch.chatOnly()
@@ -179,10 +188,17 @@ func (b bridge) start(ctx context.Context, args []string) (int, error) {
 		fmt.Fprintln(b.out, "Orca → Cage", version, "· 虚拟机与网络检查通过 · 默认账号就绪 · 当前目录已在虚拟机挂载")
 		return 0, nil
 	}
+	if b.team != nil && base.session != "" && base.nativeSession() {
+		return b.projectChat(ctx, dir, launch, base, marks)
+	}
 	return b.relay(ctx, dir, launch)
 }
 
 func (b bridge) relay(parent context.Context, dir string, launch invocation) (int, error) {
+	return b.relayOnce(parent, dir, launch, nil)
+}
+
+func (b bridge) relayOnce(parent context.Context, dir string, launch invocation, project *projectSession) (int, error) {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	cmd := b.command(ctx, dir, append([]string{"claude"}, launch.args...)...)
@@ -192,9 +208,16 @@ func (b bridge) relay(parent context.Context, dir string, launch invocation) (in
 	if err != nil {
 		return 74, errGuest
 	}
-	wire := &sessionWire{ctx: ctx, sdk: sdk, guest: &frameWriter{dst: stdin}, team: b.team, limited: launch.kind == "chat-only"}
+	wire := &sessionWire{ctx: ctx, sdk: sdk, guest: &frameWriter{dst: stdin}, team: b.team, limited: launch.kind == "chat-only", session: launch.session, dir: dir}
+	if project != nil {
+		wire.controls = &project.controls
+		wire.selected = project.selected != nil
+	}
 	if b.team != nil && launch.nativeSession() && launch.progressSession != "" {
 		wire.progress = &thinkingProgress{session: launch.progressSession, limited: wire.limited}
+		if wire.selected {
+			wire.progress.project = dir
+		}
 	}
 	stdout := &frameOutput{emit: wire.receive}
 	cmd.Stdout = stdout
@@ -209,7 +232,12 @@ func (b bridge) relay(parent context.Context, dir string, launch invocation) (in
 	input := make(chan error, 1)
 	done := make(chan error, 1)
 	go func() {
-		err := forwardInput(b.in, launch.kind == "catalog", wire)
+		var err error
+		if project != nil {
+			err = project.stream(wire)
+		} else {
+			err = forwardInput(b.in, launch.kind == "catalog", wire)
+		}
 		input <- err
 		stdin.Close()
 	}()
@@ -226,6 +254,23 @@ func (b bridge) relay(parent context.Context, dir string, launch invocation) (in
 		case <-parent.Done():
 			return stop(130, nil)
 		case err := <-input:
+			if errors.Is(err, errRotate) {
+				// Drain the old process so Claude can commit the prior turn.
+				select {
+				case old := <-done:
+					if old != nil || len(stdout.tail) != 0 {
+						return 74, errGuest
+					}
+					return 0, errRotate
+				case <-parent.Done():
+					return stop(130, nil)
+				case <-time.After(5 * time.Second):
+					return stop(74, errRestore)
+				}
+			}
+			if errors.Is(err, errPickChanged) || errors.Is(err, errRestore) {
+				return stop(77, err)
+			}
 			if errors.Is(err, errInbound) {
 				return stop(77, errInbound)
 			}
@@ -243,6 +288,12 @@ func (b bridge) relay(parent context.Context, dir string, launch invocation) (in
 				}
 				select {
 				case cause := <-input:
+					if errors.Is(cause, errRotate) {
+						return 0, errRotate
+					}
+					if errors.Is(cause, errPickChanged) || errors.Is(cause, errRestore) {
+						return 77, cause
+					}
 					if errors.Is(cause, errInbound) {
 						return 77, errInbound
 					}

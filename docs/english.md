@@ -29,7 +29,15 @@ Stop ends generation. Continue in the same chat with the same Claude workspace t
 
 ## Project access
 
-Inside a verified shared workspace, Claude can use the tools and files permitted by Cage. For a recognized local native chat outside those mounts, the adapter uses an already authorized working directory with built-in tools, project settings, hooks and memory disabled. Inline content and conversation history still reach Claude. For file access, share the actual workspace in Cage and start a new Claude chat. A linked Git worktree may also require its Git metadata. Invalid network, account or mount state stops the provider.
+Inside a verified shared workspace, Claude can use the tools and files permitted by Cage. For a recognized local native chat outside those mounts, the adapter uses an already authorized working directory with built-in tools, project settings, hooks and memory disabled. Inline content and conversation history still reach Claude. You can select a shared project in this chat using the steps below. A linked Git worktree may also require its Git metadata. Invalid network, account or mount state stops the provider.
+
+### Choose a project in the current chat
+
+In version 1.3.0 or later, switch to Claude and send `选项目` as a standalone message. Choose a Cage-shared folder in the [Mac dialog](project-picker.png), check its path and click **使用此项目**. Send your editing task in the same chat. Alternatively, put `选项目` on the first line and the task on the next lines. Click **选择并发送** after reviewing the preview. Cancel or a two-minute timeout discards the attached task. Select first and attach files in a separate turn.
+
+Send `当前项目` to check the current directory, `选项目` again to switch, or `退出项目` to return to text-only mode. Standalone commands are handled locally. Actual tasks may be billed. This choice lasts for the active Claude connection. Check it again after a stop, reconnection or model switch. Available conversation history stays in context, so avoid mixing confidential projects. If you disconnect before the first model turn, the original handoff may be lost.
+
+The selected mode offers Read, Glob, Grep, Edit and Write under normal tool approval. It disables shell commands, hooks, memory and delegation. The original Orca workspace, terminals, Git panel and other models keep their own directory. Run checks in the intended project. Exit the selection before using collaboration in the original workspace.
 
 ## Collaboration
 

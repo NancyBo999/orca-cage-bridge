@@ -26,7 +26,7 @@ func localTeam(home, dir string, get func(string) string) *team {
 	if !ok {
 		return nil
 	}
-	return &team{id: id, dir: root, call: hostCall(home, root, orcaCLI, get), confirm: confirmDispatch}
+	return &team{id: id, dir: root, profile: profile, scratch: get("ORCA_CHAT_SCRATCH_DIR"), call: hostCall(home, root, orcaCLI, get), confirm: confirmDispatch}
 }
 
 var errHost = errors.New("本机 Orca 没有返回可验证的操作结果")
