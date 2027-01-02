@@ -73,8 +73,37 @@ function run(){
   const app=$.NSApplication.sharedApplication
   app.setActivationPolicy($.NSApplicationActivationPolicyAccessory)
   const alert=$.NSAlert.alloc.init
+  if(params.Share) {
+    alert.messageText='让 Claude 跟随当前 Orca 项目？'
+    alert.informativeText='聊天：'+params.Target+'\n\n共享后，Cage 可读写此文件夹及其隐藏文件，以后使用这个目录无需再确认。可在 Cage 中撤销。'+
+      (params.Restricted?'\n这是链接工作树。只共享这里的文件，不共享公共 .git。Git 和命令留在 Mac。':'\n文件夹内的 Git 数据也会共享。Claude 可按 Cage 权限运行命令。')+
+      (params.WithTask?'\n共享后继续本次消息。仅聊天会发送消息并关闭文件工具。取消则不发送。':'\n本次只连接目录，不调用模型。')
+    const scroll=$.NSScrollView.alloc.initWithFrame($.NSMakeRect(0,0,520,90))
+    const path=$.NSTextView.alloc.initWithFrame($.NSMakeRect(0,0,492,90))
+    scroll.hasVerticalScroller=true
+    scroll.borderType=$.NSBezelBorder
+    path.editable=false
+    path.selectable=true
+    path.richText=false
+    path.font=$.NSFont.systemFontOfSize(14)
+    path.textContainerInset=$.NSMakeSize(9,10)
+    path.verticallyResizable=true
+    path.autoresizingMask=$.NSViewWidthSizable
+    path.string=params.Directory
+    scroll.documentView=path
+    alert.accessoryView=scroll
+    alert.addButtonWithTitle('取消')
+    alert.addButtonWithTitle(params.WithTask?'共享此文件夹并继续':'共享此文件夹')
+    if(params.WithTask)alert.addButtonWithTitle('仅聊天')
+    app.activateIgnoringOtherApps(true)
+    const answer=String(alert.runModal)
+    return answer==='1001'?'share-folder':params.WithTask&&answer==='1002'?'chat-only':'cancel'
+  }
   alert.messageText='允许 Claude 请 '+params.Target+' 处理一次任务？'
   alert.informativeText='Orca 将在下方工作区新建聊天，发送框内任务并把回复交回 Claude。目标智能体沿用它在 Mac 上的工具和权限，可能访问项目、修改文件并使用额度。请勿发送密钥。'
+  if (params.Selected) {
+    alert.informativeText='目标聊天将在下方所选项目中打开，可能与发起聊天的工作区不同。目标智能体沿用自己的 Mac 权限，可能访问文件、执行命令、修改代码并消耗额度。只发送框内任务，回复交回 Claude。请勿发送密钥。'
+  }
   if (params.Incoming) {
     alert.messageText='允许 '+params.Target+' 把这次任务交给 Claude？'
     const scope=params.Limited?'当前为纯聊天，Claude 没有项目文件工具。':'Claude 可按 Cage 授权操作项目文件。'
@@ -91,7 +120,7 @@ function run(){
   text.textContainerInset=$.NSMakeSize(9,10)
   text.verticallyResizable=true
   text.autoresizingMask=$.NSViewWidthSizable
-  text.string='工作区\n'+params.Directory+'\n\n将要发送的完整任务\n'+params.Task
+  text.string=(params.Selected?'所选项目 · 目标工作区\n':'工作区\n')+params.Directory+'\n\n将要发送的完整任务\n'+params.Task
   view.documentView=text
   alert.accessoryView=view
   alert.addButtonWithTitle('取消')
@@ -117,6 +146,17 @@ func confirmDispatch(ctx context.Context, a approval) decision {
 	cmd.WaitDelay = time.Second
 	result, err := cmd.Output()
 	if err == nil && ctx.Err() == nil {
+		if a.Share {
+			switch string(result) {
+			case "share-folder\n":
+				return permitOnce
+			case "chat-only\n":
+				if a.WithTask {
+					return continueChat
+				}
+			}
+			return cancelTask
+		}
 		if string(result) == "send-once\n" {
 			return permitOnce
 		}

@@ -13,7 +13,7 @@ import (
 func launcherFixture(t *testing.T, name string) (string, func(...string) (string, error)) {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "测试 folder")
-	for _, folder := range []string{"bin", "button", "home/.local/bin"} {
+	for _, folder := range []string{"bin", "button", "plugin", "home/.local/bin"} {
 		if err := os.MkdirAll(filepath.Join(root, folder), 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -74,7 +74,7 @@ func TestButtonPreflightChecksContentAndScope(t *testing.T) {
 	hash := strings.Repeat("a", 64)
 	fixtureFile(t, root, "button.sha256", hash+"\n")
 	fixtureSums(t, root, "button.sha256")
-	const record = "{\"ok\":true,\"result\":{\"contentHash\":\"HASH\",\"valid\":true,\"plugin\":{\"version\":\"1.0.1\",\"pluginKey\":\"local.cage-project-button\",\"needsApproval\":true,\"grants\":{\"execution\":\"trusted-worker\",\"capabilities\":[{\"kind\":\"workspace:read\"}],\"contributions\":[{\"kind\":\"commands\",\"name\":\"Claude Cage · 选择项目\"},{\"kind\":\"statusBarItems\",\"name\":\"选择项目\"}]}}}}"
+	const record = "{\"ok\":true,\"result\":{\"contentHash\":\"HASH\",\"valid\":true,\"plugin\":{\"version\":\"1.6.0\",\"pluginKey\":\"local.cage-project-button\",\"needsApproval\":true,\"grants\":{\"execution\":\"trusted-worker\",\"capabilities\":[{\"kind\":\"workspace:read\"}],\"contributions\":[{\"kind\":\"commands\",\"name\":\"Claude Cage · 选择项目\"},{\"kind\":\"statusBarItems\",\"name\":\"选择项目\"}]}}}}"
 	good := strings.Replace(record, "HASH", hash, 1)
 	for i, output := range []string{good, strings.Replace(good, hash, strings.Repeat("b", 64), 1),
 		strings.Replace(good, "workspace:read", "workspace:write", 1), strings.Replace(good, "\"valid\":true", "\"valid\":false", 1), "PRIVATE"} {
@@ -100,6 +100,26 @@ func TestSupportLauncherDoesNotListProjects(t *testing.T) {
 		out, err := run()
 		if err != nil || !strings.Contains(out, want) || strings.Contains(out, "--projects") {
 			t.Errorf("unsafe %s output: %q %v", name, out, err)
+		}
+	}
+}
+
+func TestPanelPreflightChecksContentAndScope(t *testing.T) {
+	root, run := launcherFixture(t, "启用选择项目按钮.command")
+	hash := strings.Repeat("b", 64)
+	fixtureFile(t, root, "plugin.sha256", hash+"\n")
+	fixtureSums(t, root, "plugin.sha256")
+	const record = `{"ok":true,"result":{"contentHash":"HASH","valid":true,"plugin":{"version":"1.6.0","pluginKey":"local.claude-cage","needsApproval":true,"grants":{"execution":"trusted-worker","capabilities":[{"kind":"workspace:read"},{"kind":"workspace:write"}],"contributions":[{"kind":"panels","name":"Claude Cage"},{"kind":"commands","name":"Claude Cage · 刷新用量"},{"kind":"statusBarItems","name":"Claude 用量"}]}}}}`
+	good := strings.Replace(record, "HASH", hash, 1)
+	for i, output := range []string{good, strings.Replace(good, hash, strings.Repeat("a", 64), 1), strings.Replace(good, "1.6.0", "1.1.0", 1),
+		strings.Replace(good, "workspace:write", "workspace:read", 1), strings.Replace(good, "panels", "commands", 1), strings.Replace(good, "刷新用量", "其他", 1), "PRIVATE"} {
+		fixtureFile(t, root, "stub", "#!/bin/sh\n"+
+			"test \"$1 $2 $4 $#\" = 'plugin inspect --json 4' || exit 33\n"+
+			"test \"$3\" = \"$PWD/plugin\" || exit 34\n"+
+			"echo '"+output+"'\n")
+		out, err := run("--panel", "--check")
+		if (err == nil) != (i == 0) || strings.Contains(out, "PRIVATE") {
+			t.Errorf("case %d failed: err=%v output=%q", i, err, out)
 		}
 	}
 }

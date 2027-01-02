@@ -94,7 +94,7 @@ func filterSessionLine(line []byte, probe bool, wire *sessionWire) ([]byte, erro
 		}
 		req = fields{"subtype": req["subtype"]}
 	} else {
-		if wire != nil && (wire.limited || wire.selected) && (subtype == "rewind_files" || subtype == "seed_read_state") {
+		if wire != nil && (wire.limited || wire.selected || wire.worktree) && (subtype == "rewind_files" || subtype == "seed_read_state") {
 			return nil, &requestDenied{id, "当前模式不能使用原工作区的文件检查点"}
 		}
 		if wire != nil && wire.progress != nil {

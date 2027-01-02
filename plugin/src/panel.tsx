@@ -1,11 +1,16 @@
 import {
   atom, Badge, Button, Card, Heading, on, plugin, read, Row,
-  Select, Separator, set, Spinner, Stack, Text, type PanelContext
+  Progress, Select, Separator, set, Spinner, Stack, Text, type PanelContext
 } from 'orca'
-import type { Action, Code, Item, Receipt, Summary } from './protocol'
+import type { Action, Code, Item, Receipt, Summary, Usage, QuotaWindow } from './protocol'
+import { observedAt, percent, timestamp } from './usage'
 
 const overview = atom<Summary | null>(null)
-const working = atom<Action | 'list' | null>(null)
+const working = atom<Action | 'list' | 'share' | null>(null)
+const shareError = atom<Exclude<Code,'ok'> | null>(null)
+const quota = atom<Usage>({status:'unavailable'})
+const querying = atom(false)
+const changed = atom(false)
 const result = atom<(Receipt & {id:string}) | null>(null)
 const choices = atom<Record<string,string>>({})
 const messages: Record<Exclude<Code,'ok'>, [string,string]> = {
@@ -13,20 +18,71 @@ const messages: Record<Exclude<Code,'ok'>, [string,string]> = {
   missing:['找不到桥接程序','请检查本机 ~/.local/bin/orca-cage-claude 是否已正确安装。'],
   account:['账号未就绪','在 Cage 内确认默认 Claude 账号已登录，然后重新检查。'],
   mount:['挂载未通过','请检查 Cage 的共享路径、账号与 Git 工作树，再刷新列表。'],
-  stale:['目录已变化','请刷新共享列表，确认项目仍在本机。'],
+  stale:['目录已变化','请刷新列表，重新核对当前项目的路径。'],
+  unknown:['共享结果待核对','请先刷新列表或在 Cage 中查看目录，避免重复提交。'],
   unavailable:['暂时无法检查','请确认本机 Orca 和 Cage 都已打开，然后重试。']
+}
+
+async function load() {
+  set(changed,false)
+  const next=await plugin.request('cage.list',undefined,{timeoutMs:45000})
+  if(read(changed)) return
+  set(overview,next)
+  if(next.usage) set(quota,next.usage)
+}
+
+async function finish() {
+  set(working,null)
+  if(read(changed)) await refresh()
 }
 
 async function refresh() {
   if (read(working)) return
   set(working,'list')
   set(result,null)
+  set(shareError,null)
   try {
-    set(overview,await plugin.request('cage.list'))
+    await load()
   } catch {
     set(overview,{code:'unavailable',items:[],focus:null,partial:false})
   } finally {
-    set(working,null)
+    await finish()
+  }
+}
+
+async function share() {
+  const current=read(overview)
+  if(read(working) || !current?.focus || !current.offer || read(shareError)) return
+  const {focus,offer}=current
+  set(working,'share')
+  set(result,null)
+  try {
+    const reply=await plugin.request('cage.share',{id:focus.id,stamp:offer.stamp},{timeoutMs:75000})
+    if(read(changed)) return
+    if(reply.code!=='ok') {
+      set(shareError,reply.code)
+      return
+    }
+    await load()
+    if(!read(changed) && !read(overview)?.items.some(x=>x.id===focus.id && x.path===offer.path)) {
+      set(shareError,'unknown')
+    }
+  } catch {
+    if(!read(changed)) set(shareError,'unknown')
+  } finally {
+    await finish()
+  }
+}
+
+async function refreshUsage() {
+  if(read(querying)) return
+  set(querying,true)
+  try {
+    set(quota,await plugin.request('cage.usage',undefined,{timeoutMs:60000}))
+  } catch {
+    set(quota,{status:'unavailable'})
+  } finally {
+    set(querying,false)
   }
 }
 
@@ -40,19 +96,55 @@ async function act(input:Action) {
   } catch {
     set(result,{id:input.id,code:'unavailable',opened:false})
   } finally {
-    set(working,null)
+    await finish()
   }
 }
 
 export function setup(ctx:PanelContext) {
+  ctx.subscriptions.push(plugin.on('cage.usageChanged',value=>set(quota,value)))
   ctx.subscriptions.push(on('workspace.changed',({context})=>{
     const last=read(overview)
-    if (!last) return
     const focus=context ? {id:context.workspaceId ?? '',name:context.displayName} : null
-    if (focus?.id !== last.focus?.id) set(choices,{})
-    set(overview,{...last,focus})
+    if (last && focus?.id===last.focus?.id) {
+      set(overview,{...last,focus})
+      return
+    }
+    set(changed,true)
+    set(choices,{})
+    set(shareError,null)
+    set(result,null)
+    // Withdraw the previous offer immediately, even during a slow refresh.
+    if(last) set(overview,{...last,focus,offer:undefined})
+    if(!read(working)) void refresh()
   }))
   void refresh()
+}
+
+function windowRow(name:string,win?:QuotaWindow) {
+  return <Stack gap="xs">
+    <Row align="center" justify="between" wrap>
+      <Text size="sm">{name}</Text>
+      <Text weight="semibold" tone={win && win.used>=100?'warning':'neutral'}>{win?percent(win):'暂无读数'}</Text>
+    </Row>
+    {win?<Progress label={name+'已用'} labelHidden value={win.used}/>:null}
+    {win?<Text muted size="xs">{timestamp(win.reset)+' 重置'}</Text>:null}
+  </Stack>
+}
+
+function usageCard(report:Usage) {
+  const when=observedAt(report)
+  return <Card><Stack gap="sm">
+    <Row align="center" justify="between" wrap>
+      <Text weight="semibold">Claude 用量</Text>
+      <Button icon="refresh" size="sm" variant="ghost" disabled={read(querying)}
+        onPress={refreshUsage}>{read(querying)?'查询中…':'刷新用量'}</Button>
+    </Row>
+    {when?<Stack gap="sm">
+      <Text muted size="xs">{'默认账号 · '+(report.status==='cached'?'缓存于 ':'更新于 ')+timestamp(when)}</Text>
+      {windowRow('5 小时已用',report.fiveHour)}
+      {windowRow('7 天已用',report.sevenDay)}
+    </Stack>:<Text muted size="sm">暂无可用读数。请确认 Cage 默认账号已登录，再刷新用量。</Text>}
+  </Stack></Card>
 }
 
 function warning(code: Exclude<Code,'ok'>) {
@@ -68,7 +160,8 @@ export default function Panel() {
   const job=read(working)
   const receipt=read(result)
   if (!summary) return <Spinner label="正在读取本机共享目录" />
-  const {items,focus,code,partial}=summary
+  const {items,focus,code,partial,offer}=summary
+  const problem=read(shareError)
   const current=focus && items.find(x=>x.id===focus.id)
   const locked=job!==null
   const folders=new Map<string,Item[]>()
@@ -87,16 +180,30 @@ export default function Panel() {
       <Card>
         <Stack gap="sm">
           <Row justify="between" align="center">
-            <Text size="sm" muted>当前</Text>
-            {focus ? <Badge tone={current?'success':'warning'}>{current?'已共享':partial?'未匹配':'未共享'}</Badge> : null}
+            <Text size="sm" muted>当前项目</Text>
+            {focus ? <Badge tone={current?'success':'warning'}>
+              {current?'已共享':problem?'待核对':offer?'未共享':'未匹配'}
+            </Badge> : null}
           </Row>
           <Text weight="semibold" truncate>{focus?.name || '未选择工作区'}</Text>
-          <Text size="sm" muted>{!focus?'先选择一个本机工作区。'
-            : current?'在输入框的模型菜单选择 Claude，即可继续聊天。'
-            : partial?'列表不完整，请在项目下运行桥接的 --doctor 检查。'
-            : '可切换到 Claude 纯聊天。要操作文件，请先在 Cage 中共享项目。'}</Text>
+          {(current || offer) ? <Text size="xs" muted>{(current || offer)?.path}</Text> : null}
+          {problem ? warning(problem) : current ?
+            <Text size="sm" muted>Claude 可使用此目录。若原聊天仍为纯聊天，发送「使用当前项目」。</Text>
+            : focus && offer ? <Stack gap="sm">
+              <Text size="sm" muted>{offer.mode==='files'
+                ? '仅共享此目录及隐藏文件。Git 历史和命令行留在 Mac。'
+                : '共享此目录及隐藏文件。Claude 可按权限编辑文件、运行命令。'}</Text>
+              <Button icon="folder" variant="solid" tone="accent" disabled={locked}
+                tooltip={'持续共享给 Cage，可在 Cage 撤销。'+offer.path}
+                onPress={share}>{job==='share'?'正在共享…':'共享此目录'}</Button>
+              <Text size="xs" muted>点击后持续共享给 Cage，可随时在 Cage 撤销。</Text>
+            </Stack> :
+            <Text size="sm" muted>{!focus?'先选择一个本机工作区。'
+              :partial?'项目列表不完整，请刷新后重试。'
+              :'未能核实可共享的本机目录，请打开具体项目后刷新。'}</Text>}
         </Stack>
       </Card>
+      {usageCard(read(quota))}
       <Row justify="between" align="center">
         <Text weight="semibold">共享目录</Text>
         <Badge tone="neutral">{String(folders.size)}</Badge>
@@ -108,7 +215,7 @@ export default function Panel() {
         const item=rows.find(x=>x.id===picks[path]) ?? rows.find(x=>x.id===focus?.id)
           ?? rows.find(x=>x.name===folder) ?? rows[0]
         const active = item.id===focus?.id
-        const testing = job && job!=='list' && job.id===item.id
+        const testing = job && typeof job!=='string' && job.id===item.id
         const shown = receipt?.id===item.id ? receipt : null
         const displayPath='…/'+segments.slice(-2).join('/')
         return <Stack key={path} gap="sm">
@@ -136,7 +243,7 @@ export default function Panel() {
       })}
       {partial ? <Text tone="warning" size="xs">部分工作区未列出。</Text> : null}
       <Separator/>
-      <Text size="xs" muted>检查不发送模型消息。请在 Cage 内登录 Claude 和管理共享目录。</Text>
+      <Text size="xs" muted>检查和刷新用量不发送模型消息。</Text>
     </Stack>}
   </Stack>
 }

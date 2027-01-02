@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="488" viewBox="0 0 1000 488" role="img" aria-labelledby="title desc">
+  <title id="title">Orca Cage Bridge 1.6.0 界面导览</title>
+  <desc id="desc">示例项目 DemoProject 尚未共享。右侧 Claude Cage 面板可以共享此目录。选中 Claude 后，单独发送当前项目核对路径。窗口底部显示用量，还可以临时选择其他项目。</desc>
+  <style>
+    text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-size:17px;fill:#20282a}
+    .name{font-weight:650}.hint{fill:#5b666a;font-size:15px}.small{font-size:14px}
+    .mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:15px}
+    .border{stroke:#dce2e2;fill:none}.card{fill:#fff;stroke:#dde3e3}
+    .mark circle{fill:#086957;stroke:white;stroke-width:2}
+    .mark text{font-weight:700;fill:white;text-anchor:middle;font-size:16px}
+    .line{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  </style>
+  <defs>
+    <g id="folder" class="line"><path d="M1 5a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2Z"/></g>
+    <g id="refresh" class="line"><path d="M18 9A8 8 0 0 0 4 6L2 9m0-5v5h5M2 13a8 8 0 0 0 14 3l2-3m0 5v-5h-5"/></g>
+  </defs>
+  <rect width="1000" height="488" rx="20" fill="#e3efeb"/>
+  <rect x="17" y="20" width="966" height="454" rx="14" fill="#cfdfd9"/>
+  <rect x="17" y="15" width="966" height="454" rx="14" fill="white" stroke="#c5d4d0"/>
+  <path d="M574 16h395q13 0 13 13v396H574Z" fill="#f7f9f9"/>
+  <path d="M17 65h966M574 15v411M17 426h966" class="border"/>
+  <circle cx="40" cy="40" r="6" fill="#ff675f"/><circle cx="60" cy="40" r="6" fill="#ffbd44"/><circle cx="80" cy="40" r="6" fill="#37be62"/>
+  <text x="113" y="46" class="name">Orca</text><text x="170" y="46" class="hint">/</text>
+  <text x="190" y="46" class="name">DemoProject</text>
+  <text x="597" y="46" class="name">Claude Cage</text>
+  <circle cx="785" cy="40" r="4.5" fill="#238656"/><text x="797" y="45" class="hint">Cage 在线</text>
+  <use href="#refresh" transform="translate(900 30) scale(.86)" color="#526466"/><text x="923" y="45" class="hint">刷新</text>
+
+  <rect x="439" y="87" width="104" height="42" rx="16" fill="#eff1f2"/>
+  <text x="457" y="114">当前项目</text>
+  <g class="mark" transform="translate(418 108)"><circle r="14"/><text y="5">3</text></g>
+  <text x="48" y="169" class="name">Cage 桥接</text>
+  <text x="142" y="169">·　当前 Orca 项目</text>
+  <text x="297" y="169" class="mono">DemoProject</text>
+  <rect x="48" y="184" width="495" height="44" rx="8" fill="#f4f6f7"/>
+  <text x="63" y="212" class="mono">/Users/example/Projects/DemoProject</text>
+  <text x="48" y="256">纯聊天，Claude 没有文件工具。</text>
+  <text x="48" y="283">发「使用当前项目」可跟随 Orca。</text>
+
+  <rect x="42" y="307" width="506" height="102" rx="15" class="card"/>
+  <text x="61" y="339" class="hint">输入消息…</text>
+  <path d="M62 380h16m-8-8v16" class="line" color="#687577"/>
+  <g class="mark" transform="translate(317 380)"><circle r="14"/><text y="5">2</text></g>
+  <path d="M352 370v20m-10-10h20m-17-7 14 14m-14 0 14-14m-2-2-10 18m-4-14 18 10" stroke="#d46f4b" stroke-width="2.1" stroke-linecap="round"/>
+  <text x="370" y="386" class="name">Opus 5.6</text>
+  <path d="m461 377 5 5 5-5" class="line" color="#566366"/>
+  <circle cx="515" cy="380" r="16" fill="#e7eaea"/><path d="M515 388v-16m-6 6 6-6 6 6" class="line" color="#647174"/>
+
+  <rect x="590" y="79" width="376" height="189" rx="15" class="card"/>
+  <text x="608" y="107" class="hint">当前项目</text>
+  <rect x="859" y="88" width="89" height="26" rx="13" fill="#fff5df"/>
+  <circle cx="873" cy="101" r="4" fill="#b17807"/><text x="884" y="106" style="font-size:15px;fill:#7e5307">未共享</text>
+  <text x="608" y="136" class="name">DemoProject</text>
+  <text x="608" y="158" class="mono small" style="font-size:14px">/Users/example/Projects/DemoProject</text>
+  <text x="608" y="181" class="hint small">包含隐藏文件，Claude 可按权限编辑和运行命令。</text>
+  <rect x="608" y="192" width="340" height="38" rx="9" fill="#202729"/>
+  <use href="#folder" transform="translate(711 201) scale(.9)" color="white"/>
+  <text x="742" y="217" class="name" style="fill:white">共享此目录</text>
+  <g class="mark" transform="translate(588 211)"><circle r="14"/><text y="5">1</text></g>
+  <text x="608" y="252" class="hint small">点击后持续共享给 Cage，可随时在 Cage 撤销。</text>
+
+  <rect x="590" y="280" width="376" height="132" rx="15" class="card"/>
+  <text x="608" y="307" class="name">Claude 用量</text>
+  <use href="#refresh" transform="translate(864 292) scale(.8)" color="#526466"/>
+  <text x="887" y="306" class="hint">刷新用量</text>
+  <text x="608" y="336" style="font-size:15px">5 小时已用</text><text x="946" y="336" text-anchor="end" class="name">28%</text>
+  <rect x="608" y="347" width="340" height="7" rx="3.5" fill="#e2e6e6"/><rect x="608" y="347" width="95" height="7" rx="3.5" fill="#242d2c"/>
+  <text x="608" y="381" style="font-size:15px">7 天已用</text><text x="946" y="381" text-anchor="end" class="name">64%</text>
+  <rect x="608" y="392" width="340" height="7" rx="3.5" fill="#e2e6e6"/><rect x="608" y="392" width="218" height="7" rx="3.5" fill="#242d2c"/>
+
+  <g class="mark" transform="translate(44 447)"><circle r="14"/><text y="5">4</text></g>
+  <path d="M69 452a10 10 0 1 1 18 0m-9-3 5-6" class="line" color="#374846"/>
+  <text x="97" y="453" style="font-size:16px">Claude 已用 28% 5h · 64% 周</text>
+  <path d="M326 436v22" class="border"/>
+  <g class="mark" transform="translate(353 447)"><circle r="14"/><text y="5">5</text></g>
+  <use href="#folder" transform="translate(377 436.5) scale(.96)" color="#33413d"/>
+  <text x="405" y="453" style="font-size:16px">选择项目</text>
+</svg>

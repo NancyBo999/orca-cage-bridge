@@ -14,6 +14,7 @@ const root = join(homedir, 'Library/Application Support/orca')
 const bridge = join(homedir, '.local/bin/orca-cage-claude')
 const orca = '/Applications/Orca.app/Contents/Resources/bin/orca'
 const env = { HOME: homedir, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'en_US.UTF-8' }
+export const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 
 async function output(file, args, signal, timeout = 3000) {
   const result = await run(file, args, {
@@ -42,7 +43,6 @@ WITH part AS (
 )
 SELECT wid AS worktreeId, host, tid AS tabId,
        json_extract(t.value, '$.entityId') AS sessionId,
-       json_extract(t.value, '$.agentSessionAgent') AS agent,
        json_extract(t.value, '$.executionHostId') AS tabHost,
        json_extract(t.value, '$.contentType') AS contentType,
        json_extract(s.payload, '$.agentCmdOverrides.claude') AS command,
@@ -72,7 +72,50 @@ async function snapshot(path) {
   ])
   if (journal || Boolean(wal) !== Boolean(shm)) throw Error('profile busy')
   const stamp = st => st && [st.dev, st.ino, st.size, st.mtimeNs, st.ctimeNs].join('/')
-  return { wal: Boolean(wal), id: [stamp(db), stamp(wal), shm?.ino].join(':') }
+  return { wal: Boolean(wal), id: [stamp(db), stamp(wal), shm?.ino].join(':'),
+    files: [db.dev, db.ino, wal?.ino, shm?.ino].join(':') }
+}
+
+async function query(db, before, sql, signal) {
+  const uri = pathToFileURL(db).href + (before.wal ? '?mode=ro' : '?mode=ro&immutable=1')
+  const rows = JSON.parse(await output('/usr/bin/sqlite3', [
+    '-batch', '-init', '/dev/null', '-safe', '-readonly', '-json', uri, sql
+  ], signal))
+  if (!Array.isArray(rows) || rows.length !== 1) throw Error('ambiguous selection')
+  return rows[0]
+}
+
+// agentSessionAgent is the tab's original provider. Orca sends to a pending
+// composer selection first, otherwise to the current conversation provider.
+// Read just that record's routing fields, never the prompt or journal tables.
+async function destination(directory, tab, signal) {
+  if (!uuid.test(tab.sessionId) || tab.contentType !== 'agent-session' ||
+      tab.tabHost !== 'local' || tab.host !== 'local') return null
+  const db = join(directory, 'agent-session-domain.db')
+  const before = await snapshot(db)
+  // Only the strictly validated UUID enters the query. SQLite gives the joined
+  // rows a single committed view even while unrelated chats append to the WAL.
+  const row = await query(db, before, `
+    SELECT t.tab_id AS tabId, json_extract(record_json,'$.location.workspaceId') AS worktreeId,
+           json_extract(record_json,'$.provider') AS provider,
+           json_extract(record_json,'$.lease.runtimeFence') AS fence,
+           json_type(record_json,'$.stagedTargetSelection') AS staged,
+           json_extract(record_json,'$.stagedTargetSelection.agent') AS next,
+           json_extract(record_json,'$.stagedTargetSelection.changedBy.via') AS via,
+           json_extract(record_json,'$.stagedTargetSelection.changedBy.at') AS stagedAt
+    FROM agent_session_records r JOIN agent_session_tabs t ON t.session_id = r.session_id
+    WHERE r.session_id = '${tab.sessionId}' AND json_extract(record_json,'$.sessionId') = r.session_id
+      AND json_extract(record_json,'$.schemaVersion') = 2
+      AND json_extract(record_json,'$.location.executionHostId') = 'local'
+      AND json_extract(record_json,'$.location.wslDistro') IS NULL
+    LIMIT 2;`, signal)
+  if ((await snapshot(db)).files !== before.files || row.tabId !== tab.tabId ||
+      row.worktreeId !== tab.worktreeId || !Number.isSafeInteger(row.fence) || row.fence < 0 ||
+      !/^[a-z][a-z0-9-]{0,63}$/.test(row.provider) || typeof row.provider !== 'string') return null
+  if (row.staged !== null && (row.staged !== 'object' || row.via !== 'composer' ||
+      typeof row.next !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/.test(row.next) ||
+      !Number.isSafeInteger(row.stagedAt) || row.stagedAt <= 0 || row.next === row.provider)) return null
+  return { provider: row.provider, agent: row.next ?? row.provider, fence: row.fence, stagedAt: row.stagedAt }
 }
 
 export async function readFocus(directory, expected, signal) {
@@ -84,14 +127,11 @@ export async function readFocus(directory, expected, signal) {
     if (typeof profile !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(profile)) return null
     const db = join(directory, 'profiles', profile, 'profile-state.db')
     const before = await snapshot(db)
-    const uri = pathToFileURL(db).href + (before.wal ? '?mode=ro' : '?mode=ro&immutable=1')
-    const rows = JSON.parse(await output('/usr/bin/sqlite3', [
-      '-batch', '-init', '/dev/null', '-safe', '-readonly', '-json', uri, selectedTab
-    ], signal))
-    if (!Array.isArray(rows) || rows.length !== 1 || (await snapshot(db)).id !== before.id) return null
+    const { command, clean, ...tab } = await query(db, before, selectedTab, signal)
+    const target = await destination(directory, tab, signal)
+    if (!target || (await snapshot(db)).id !== before.id) return null
     if ((await safeFile(index)).ctimeNs !== indexStat.ctimeNs) return null
-    const { command, clean, ...tab } = rows[0]
-    return { ...tab, profile, configured: command === expected && clean === 1 }
+    return { ...tab, ...target, profile, configured: command === expected && clean === 1 }
   } catch {
     return null
   }
@@ -106,14 +146,17 @@ export const local = {
   // Let the desktop finish saving a tab switch before checking the selection.
   pause: signal => delay(450, undefined, { signal }),
   async focus(signal, verifyBinary = true) {
-    const tab = await readFocus(root, bridge, signal)
-    if (verifyBinary && tab?.configured && tab.agent === 'claude') {
+    // Check the executable before the last snapshot to keep the final
+    // tab/model check as close as possible to the actual CLI submission.
+    let supported = true
+    if (verifyBinary) {
       try {
         const st = await safeFile(bridge)
-        tab.configured = Boolean(st.mode & 0o100n) && supportsPicker(await output(bridge, ['--bridge-version'], signal))
-      } catch { tab.configured = false }
+        supported = Boolean(st.mode & 0o100n) && supportsPicker(await output(bridge, ['--bridge-version'], signal))
+      } catch { supported = false }
     }
-    return tab
+    const tab = await readFocus(root, bridge, signal)
+    return tab && { ...tab, configured: tab.configured && supported }
   },
   async cli(args, signal) {
     const data = JSON.parse(await output(orca, [...args, '--environment', 'local', '--json'], signal, 4000))

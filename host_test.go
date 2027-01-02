@@ -75,3 +75,36 @@ printf '%s\n' '{"ok":true,"result":{"mock":true}}'
 		t.Fatal(err)
 	}
 }
+
+// Build the actual NSAlert with synthetic data. Remove activation and
+// replace the modal presentation before running any test script.
+func TestAppKitFirstUseChoices(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS JavaScript for Automation")
+	}
+	for _, c := range []struct {
+		button   string
+		withTask bool
+		want     string
+	}{
+		{"1000", true, "cancel"},
+		{"1001", true, "share-folder"},
+		{"1002", true, "chat-only"},
+		{"1002", false, "cancel"},
+		{"1001", false, "share-folder"},
+	} {
+		script := strings.ReplaceAll(confirmScript, "app.activateIgnoringOtherApps(true)", "")
+		script = strings.ReplaceAll(script, "alert.runModal", c.button)
+		if strings.Contains(script, "runModal") || strings.Contains(script, "activateIgnoringOtherApps") {
+			t.Fatal("unexpected dialog code")
+		}
+		data, _ := json.Marshal(approval{Directory: "/example/项目 demo-tree", Target: "synthetic", Share: true, Restricted: true, WithTask: c.withTask})
+		cmd := exec.Command("/usr/bin/osascript", "-l", "JavaScript", "-e", script)
+		cmd.Env = []string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin", "LANG=en_US.UTF-8"}
+		cmd.Stdin = strings.NewReader(string(data))
+		out, err := cmd.Output()
+		if err != nil || string(out) != c.want+"\n" {
+			t.Fatalf("AppKit share decision %q %v", out, err)
+		}
+	}
+}

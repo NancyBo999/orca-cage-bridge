@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Only the current user text can invoke a local action. Ignore earlier turns,
@@ -18,10 +20,17 @@ type projectCommand struct {
 const handoffStart = "[Conversation context carried over from an earlier agent in this chat."
 const handoffEnd = "[End of prior conversation context. Respond to the user’s message below.]"
 
-func chatCommand(frame fields, session string) (projectCommand, bool) {
+func nativeUser(frame fields, session string) bool {
 	if session == "" || frame.text("type") != "user" || frame.text("session_id") != session || !sessionID.MatchString(frame.text("uuid")) ||
 		frame["isReplay"] != nil && string(frame["isReplay"]) != "false" ||
 		frame["parent_tool_use_id"] != nil && string(frame["parent_tool_use_id"]) != "null" {
+		return false
+	}
+	return true
+}
+
+func chatCommand(frame fields, session string) (projectCommand, bool) {
+	if !nativeUser(frame, session) {
 		return projectCommand{}, false
 	}
 	var m fields
@@ -67,8 +76,12 @@ func projectText(body string) (projectCommand, bool) {
 		task = ""
 	}
 	switch head {
-	case "当前项目", "退出项目":
+	case "当前项目", "退出项目", followCurrent:
 		if task != "" {
+			if head == followCurrent {
+				cmd.refusal = "本次任务未发送。请单独发送「使用当前项目」，确认目录后再发任务。"
+				return cmd, false
+			}
 			if head == "退出项目" {
 				cmd.refusal = "尚未退出项目，本次任务未发送。请单独发送「退出项目」，看到纯聊天提示后再发任务。"
 				return cmd, false
@@ -87,17 +100,54 @@ func projectText(body string) (projectCommand, bool) {
 	return cmd, true
 }
 
-const projectHint = "点底部「选择项目」可切换目录，未安装按钮时可发送「选项目」。"
+const projectHint = "只在临时换目录时点「选择项目」或发「选项目」。"
 
 func (w *sessionWire) projectStatus() string {
+	dir := w.currentDir()
 	if w.limited {
-		return "当前为纯聊天，Claude 没有文件工具。" + projectHint
+		current := ""
+		if dir != "" {
+			current = "当前 Orca 项目 " + projectName(dir) + "\n\n" + literalFence(dir, 3) + "\n" + dir + "\n" + literalFence(dir, 3) + "\n\n"
+		}
+		return current + "纯聊天，Claude 没有文件工具。发「使用当前项目」可跟随 Orca。" + projectHint
 	}
-	scope := "当前工作区"
+	scope := "当前项目"
+	hint := "自动跟随本聊天。"
+	if w.worktree {
+		hint += "可读写和搜索文件，Git 和命令留在 Mac。"
+	}
 	if w.selected {
 		scope = "已选项目"
+		hint = "临时使用此目录。发「使用当前项目」回到 Orca 聊天目录。" + projectHint
 	}
-	return scope + " " + projectName(w.dir) + "\n\n" + literalFence(w.dir, 3) + "\n" + w.dir + "\n" + literalFence(w.dir, 3) + "\n\n" + projectHint + "发送「退出项目」回到纯聊天。断开后请重新核对项目。"
+	if w.currentNotes() != "" {
+		hint += "已启用项目记忆。"
+	}
+	name := projectName(w.dir)
+	if w.pkg != "" && w.pkg != filepath.Base(w.dir) {
+		name = "`" + w.pkg + "` · 目录 " + name
+	}
+	return scope + " " + name + "\n\n" + literalFence(w.dir, 3) + "\n" + w.dir + "\n" + literalFence(w.dir, 3) + "\n\n" + hint
+}
+
+// Only explicit local status receipts can query the target. Stop and
+// cancellation messages must never wait for a slow CLI or trigger a launch.
+func (w *sessionWire) projectReceipt() string {
+	status := w.projectStatus() + "\n\n桥接 " + version + " · "
+	if !w.selected {
+		return status + "可请 Codex 或反重力（Gemini）在此聊天的 Orca 目录协作，每次需确认。"
+	}
+	ctx, cancel := context.WithTimeout(w.ctx, 5*time.Second)
+	defer cancel()
+	_, err := w.consultTarget(ctx)
+	switch err {
+	case nil:
+		return status + "已匹配 Orca 工作区。可请 Codex 或反重力（Gemini）在此项目协作，每次需确认。"
+	case errProjectTarget:
+		return status + "尚未匹配协作工作区。Claude 仍可操作文件。要请其他模型协作，请在 Orca 打开上面的目录，再发「当前项目」。"
+	default:
+		return status + "暂时无法核对项目和协作状态，请检查共享并重新选择。"
+	}
 }
 
 // Keep paths literal, including names containing Markdown punctuation.

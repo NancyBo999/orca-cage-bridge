@@ -35,7 +35,7 @@ func projectMatches(s snapshot, raw []byte) ([]string, bool, error) {
 		if w.Address.Environment != "local" || w.Address.Worktree == "" {
 			continue
 		}
-		if p, err := s.authorized(w.Path); err == nil {
+		if p, err := s.fileDirectory(w.Path); err == nil {
 			matches = append(matches, p)
 		}
 	}

@@ -32,7 +32,7 @@ install: require-macos test build
 rollback: require-macos
 	@"$$HOME/.local/bin/$(NAME)" --rollback
 
-package: require-orca test button-test
+package: require-orca test plugin-test
 	@/bin/sh scripts/package-macos.sh
 
 source: require-macos

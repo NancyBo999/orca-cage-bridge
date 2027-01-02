@@ -14,7 +14,8 @@ const BUTTON = '启用选择项目按钮.command'
 const TASKS = {
   install: { script: INSTALLER, args: [] },
   verify: { script: INSTALLER, args: ['--check'] },
-  button: { script: BUTTON, args: [] }
+  button: { script: BUTTON, args: [] },
+  panel: { script: BUTTON, args: ['--panel'] }
 }
 
 const HELP = `Orca Cage Bridge ${version}
@@ -24,6 +25,7 @@ const HELP = `Orca Cage Bridge ${version}
   install      安装或更新桥接
   verify       校验安装包、架构与签名，不执行安装
   button       启用 Orca 底部的「选择项目」按钮，需要在 Mac 上确认
+  panel        启用 Claude Cage 侧栏、当前项目共享与用量显示，需要在 Mac 上确认
   help         显示帮助
   --version    显示 npm 安装工具版本
 
@@ -46,7 +48,7 @@ function signalCode(signal) {
 
 function run(file, args, cwd, interactive = false) {
   return new Promise((resolve, reject) => {
-    // Only the optional button needs a terminal for its approval flow.
+    // Only optional desktop plugins use the interactive approval flow.
     const stdio = interactive ? 'inherit' : ['ignore', 'inherit', 'inherit']
     child = spawn(file, args, { cwd, stdio, shell: false })
     child.once('error', error => {
@@ -70,8 +72,8 @@ function checkSystem(name) {
   if (process.getuid() === 0) {
     throw new Error('请用日常 Mac 账户运行，不要使用 sudo。')
   }
-  if (name === 'button' && !(process.stdin.isTTY && process.stdout.isTTY)) {
-    throw new Error('button 需要在交互终端中运行，以便阅读权限并确认。')
+  if ((name === 'button' || name === 'panel') && !(process.stdin.isTTY && process.stdout.isTTY)) {
+    throw new Error('启用插件需要在交互终端中运行，以便阅读权限并确认。')
   }
 }
 
@@ -124,7 +126,7 @@ async function runTask(name) {
     await new Promise(resolve => setImmediate(resolve))
     if (interrupted) return signalCode(interrupted)
     return await run('/bin/zsh', ['-f', path.join(unpacked, script), ...task.args],
-      path.join(unpacked, ROOT_NAME), name === 'button')
+      path.join(unpacked, ROOT_NAME), (name === 'button' || name === 'panel'))
   } finally {
     try {
       fs.rmSync(stage, { recursive: true, force: true })

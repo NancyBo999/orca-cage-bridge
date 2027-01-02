@@ -1,106 +1,92 @@
 # Orca Cage Bridge
 
-**在 Orca 的原生聊天里，用 Claude Cage 虚拟机中已登录的 Claude Code 改代码。**
+**在 Orca 里直接用虚拟机中已登录的 Claude Code。** 在 Mac 打开项目，切到 Claude，核对一次共享目录，就可以在原聊天里读代码、看差异、批准修改。Claude 的登录留在 [Cage](https://github.com/Lee-xeo/Claude-Cage) 内。
 
-[快速上手](#快速上手) · [下载 macOS 版](https://github.com/NancyBo999/orca-cage-bridge/releases/tag/v1.4.0) · [npm](https://www.npmjs.com/package/orca-cage-bridge) · [完整安装指南](docs/install.md) · [English](docs/english.md)
+[快速上手](#快速上手) · [界面导览](#界面导览) · [安装指南](docs/install.md) · [使用与排查](docs/operations.md) · [English](docs/english.md)
 
-## 解决什么问题？
+> **想用一键共享和 Claude 用量？** 这两项从 **1.6.0** 开始提供。已有 1.6.0 安装包可直接使用，也可以[从 main 构建](docs/install.md#从源码安装)。[GitHub v1.4.0](https://github.com/NancyBo999/orca-cage-bridge/releases/tag/v1.4.0) 和 [npm 1.4.0](https://www.npmjs.com/package/orca-cage-bridge/v/1.4.0) 支持聊天与临时选项目，界面和下图有差异。
 
-在 [Claude Cage](https://github.com/Lee-xeo/Claude-Cage) 里能正常用 Claude Code，回到 [Orca](https://github.com/stablyai/orca) 却可能遇到两个问题。
+## 界面导览
 
-- **切到 Claude，还要在 Mac 上登录。** Orca 默认从 Mac 启动 Claude，无法直接使用虚拟机里的登录状态。
-- **能聊天，改不了代码。** 当前 Orca 工作区没有共享给 Cage。即使目标项目已经共享，Claude 也需要知道你想改哪个目录。
+Orca 把聊天交给 Mac 上的 `orca-cage-claude`。这个程序通过 Cage 在虚拟机里启动 Claude Code，再把回复和文件审批送回原聊天。两个可选插件分别提供侧栏和项目按钮。
 
-## 怎么解决？
+[![Orca 界面示意。右侧共享当前目录，输入框选择 Claude，聊天中核对项目，底部查看用量或临时换目录](docs/interface.svg)](docs/interface.svg)
 
-把 Orca 的 Claude 启动命令指向桥接程序。桥接通过 Cage 启动虚拟机里已登录的 Claude Code，把回复和文件审批请求送回 Orca。**Mac 无需再登录 Claude。**
+*1.6.0 界面示意，使用虚构数据。图中目录尚未共享。点击图片可放大。*
 
-`Orca 原生聊天` → `Mac 上的 orca-cage-claude` → `Cage 内的 Claude Code` → `你共享的项目`
-
-你可以先和 Codex 讨论方案，再在同一聊天里切到 Claude，点 **选择项目** 或发 `选项目`，让它改已共享的代码。Orca 的工作区、终端和 Git 面板都保持原样。
+| 图中位置 | 怎么用 |
+| --- | --- |
+| **① 右侧 · 共享此目录** | 在 **Claude Cage** 核对完整路径，点一次即可。已共享时会显示「已共享」。 |
+| **② 输入框 · 模型菜单** | 选择 Claude，例如 Opus。保持在当前项目，直接交代任务。 |
+| **③ 聊天 · 当前项目** | 单独发送 `当前项目`。在 **Cage 桥接** 回执中核对实际目录和可用权限。 |
+| **④ 底部 · Claude 已用** | 看 5 小时和 7 天的**已用**百分比，点击刷新。右侧可看各自的重置时间。 |
+| **⑤ 底部 · 选择项目** | 只在临时处理**另一个已共享目录**时使用。发 `使用当前项目` 回到本聊天的目录。 |
 
 ## 快速上手
 
-仅支持 macOS。先安装 Orca 和 Claude Cage，在 Cage 内完成网络检查、登录并选好默认 Claude 账号。下面用一个独立文件验证桥接。已有共享项目可以跳到第 2 步，最后用自己的任务验证。
+### 1. 准备 Mac 和 Cage
 
-### 1. 准备一个共享目录
+安装 [Orca 桌面版](https://github.com/stablyai/orca) 和 [Claude Cage](https://github.com/Lee-xeo/Claude-Cage)。打开 Cage，完成虚拟机与网络检查，登录 Claude，选好默认账号。先在 Cage 共享一个可信目录作为启动目录，专用空文件夹也可以。
 
-在 **Mac 终端** 运行下面的命令，然后在 **Cage** 里共享新建的 `cage-demo` 文件夹。若目录已存在，命令会停止，保留原文件。
+### 2. 安装 1.6.0
 
-```sh
-mkdir "$HOME/cage-demo" && printf 'console.log("before")\n' > "$HOME/cage-demo/hello.js"
-```
+**已有 macOS ZIP** 可直接解压，双击 **安装或更新.command**。提示是否一起启用插件时输入 `y` 并回车，核对 Orca 的两项授权。复制安装器显示的完整程序路径。
 
-### 2. 安装桥接
-
-使用 npm 需要 Node.js 18+。第一行下载命令行工具，第二行把桥接装到当前用户目录。
+**从 GitHub 构建 1.6.0** 需要 Git、Xcode 命令行工具、Go 1.23+ 和 Node.js 18+。在 Mac 终端执行以下命令。构建通过后，访达会选中安装包，按上一步解压安装。
 
 ```sh
-npm install -g orca-cage-bridge
-orca-cage-bridge install
+git clone --depth 1 https://github.com/NancyBo999/orca-cage-bridge.git &&
+  cd orca-cage-bridge &&
+  make package &&
+  open -R dist/Orca-Cage-Bridge-1.6.0-macOS.zip
 ```
 
-也可直接[下载 macOS 安装包](https://github.com/NancyBo999/orca-cage-bridge/releases/download/v1.4.0/Orca-Cage-Bridge-1.4.0-macOS.zip)，解压后双击 **安装或更新.command**。两种方式提供同一份程序，采用临时签名，未经 Apple 公证。[校验下载、指定 npm 官方源或从源码构建](docs/install.md)
+只需要现成的 1.4.0 版，可按 [ZIP 安装](docs/install.md#下载-macos-安装包) 或 [npm 安装](docs/install.md#通过-npm-安装)。已经有仓库副本时，在仓库根目录从 `make package` 开始。
 
-### 3. 让 Orca 连接 Cage
+### 3. 在 Orca 接通 Claude
 
-打开 **Orca → 设置 → 智能体 → Claude**，完成一次配置。
+打开 **设置 → 智能体 → Claude**，只需设置一次。
 
-| 设置项 | 填什么 |
+| 设置项 | 填写内容 |
 | --- | --- |
 | 打开方式 | **聊天（Chat）** |
-| Claude 详情 → 命令 | 粘贴安装器打印的**完整绝对路径**，末尾为 `/.local/bin/orca-cage-claude` |
+| Claude 详情 → 命令 | 安装器打印的完整路径，例如 `/Users/example/.local/bin/orca-cage-claude`。请用你自己的路径 |
 | 参数 | 留空 |
-| 检查 Claude 用量 | 关闭 |
+| 检查 Claude 用量 | **关闭**。1.6.0 侧栏从 Cage 读取用量，Mac 无需登录 Claude |
 
-新开一条本机 Claude 聊天，单独发 `当前项目`。收到 **Cage 桥接** 回执，说明 Orca 已经在使用桥接。显示「纯聊天」时，下一步选目录就能用文件工具。
+忘记路径时，在 Mac 终端执行 `printf '%s\n' "$HOME/.local/bin/orca-cage-claude"`，复制输出的那一行。
 
-### 4. 在当前聊天改一行代码
+### 4. 确认 Claude 正在使用哪个项目
 
-单独发送 `选项目`，在 Mac 弹窗里核对聊天和目录，选择 `cage-demo`，点 **使用此项目**。看到 **已选项目** 后，发给 Claude 这句话。
+在 Orca 打开目标项目。右侧显示「未共享」时，核对完整路径，点击 **共享此目录**。新开本机 Claude 聊天，单独发送下面四个字。
 
-> 请读取 hello.js，只把字符串 "before" 改成 "after"，其他内容保持不变。
-
-若 Orca 弹出审批，核对目标文件和差异后再允许。在 Mac 终端运行下面的命令，看到 `console.log("after")` 就验证了从聊天到本机文件的完整流程。
-
-```sh
-cat "$HOME/cage-demo/hello.js"
+```text
+当前项目
 ```
 
-**还要让 Claude 跑测试？** 弹窗选项目仅支持读写和搜索文件。要执行命令，请在 Orca 里直接打开已共享的项目目录，新建 Claude 聊天。Claude 可以在 Cage 授权范围内运行测试与构建。
+看到 **Cage 桥接** 和正确路径后，再发任务。如果回执里有 **纯聊天**，说明本次连接还没有文件工具。共享后单独发 `使用当前项目`，再核对一次。使用 1.4.0 时，请先在 Cage 共享目录，再发 `选项目`。
 
-试完后，单独发 `退出项目` 回到纯聊天。若不再需要示例目录，可在 Cage 里撤销它的共享。
+**第一次可以只读验证。** 发给 Claude 的普通任务会使用模型额度，以下示例适用于有 README 的项目。
 
-## 每次都要输入「选项目」吗？
+> 请只读当前项目的 README，告诉我项目做什么、入口在哪里、如何运行测试。先不要改文件或执行命令。
 
-装一次可选按钮，以后切到 Claude，点窗口底部的 **选择项目** 即可。
+想亲自验证一次修改？[用一个独立文件试改一行代码](docs/operations.md#试改一个独立文件)，用完可在 Cage 撤销该目录的共享。
 
-```sh
-orca-cage-bridge button
-```
+## 共享和选项目有什么区别？
 
-ZIP 用户双击 **启用选择项目按钮.command**。这是单独授权的本机插件，以当前 Mac 用户权限运行，申请 `workspace:read`。它只代发 `选项目`，保留输入框草稿。请停留在当前标签，核对弹窗里的聊天和路径。[查看按钮权限](button/README.md)
+**共享** 决定 Cage 能访问哪些文件。共享包含隐藏文件，持续到你在 Cage 撤销为止。只共享需要的项目目录。普通仓库可能包含 Git 历史。单独共享链接工作树时，Claude 可以读写和搜索文件，公共 Git 历史和终端命令留在 Mac。
 
-<p align="center">
-  <img src="docs/project-button-dialog.png" width="505" alt="项目选择框会显示当前聊天、编号末六位和 Cage 共享目录的完整路径">
-  <br>
-  <sub>项目选择框示例。列表只显示 Cage 已共享且通过检查的目录。</sub>
-</p>
+**选择项目** 只改变当前 Claude 连接的操作目录。Orca 的工作区、终端和 Git 面板保持原样。临时选择后，Claude 只用文件工具处理目标目录。发 `退出项目` 可以回到纯聊天，已建立的共享仍保留。
 
-## 日常使用
-
-| 你想做什么 | 在哪里操作 |
+| 想做什么 | 入口 |
 | --- | --- |
-| 确认 Claude 正在改哪个目录 | 在 Claude 聊天单独发 `当前项目`。重连或切换模型后建议再查一次 |
-| 换一个项目，或回到纯聊天 | 再点 **选择项目** 或发 `选项目`。单独发 `退出项目` 关闭文件工具 |
-| 查看 Claude 的工作进度 | 展开「已思考 … 秒」查看共享状态和可用的 token 估算。[看示例和取消后的恢复说明](docs/operations.md#看懂思考进度) |
-| 让其他模型复核方案 | 先退出项目选择，再请 Claude 通过 `orca_team` 咨询 Codex 或 Gemini，逐次核对授权。[协作示例](docs/operations.md#两种常见的协作方式) |
-| 排查连接 | 在项目终端运行 `"$HOME/.local/bin/orca-cage-claude" --check`。检查不发送用户消息。[常见问题](docs/operations.md#故障排查) |
+| 了解主程序和两个插件各负责什么 | [组件与权限](docs/install.md#组件与权限) |
+| 搞清楚为什么能聊却不能编辑 | [按界面提示处理](docs/operations.md#按界面提示处理) |
+| 在不同聊天中复用同一份项目约定 | [项目记忆](docs/operations.md#同一项目的记忆) |
+| 请 Codex 和反重力一起审查代码 | [协作示例与逐次确认](docs/operations.md#两种常见的协作方式) |
+| 查看进度、停止或恢复任务 | [思考进度](docs/operations.md#看懂思考进度) · [停止后继续](docs/operations.md#停止后接着工作) |
+| 查看当前版本、升级或回退 | [连接检查](docs/operations.md#第一次接通) · [更新与卸载](docs/install.md#检查更新与卸载) |
 
-**请留意共享范围。** 桥接不会替你新增共享。切换项目会保留对话，切换模型可能把历史、路径和文件内容交给其他服务商。不同保密范围请另开聊天。实际模型任务可能消耗额度。
+仅支持 macOS。已在 Apple Silicon 上验证，Intel 版已检查构建和签名，尚未实机验证。项目由社区独立维护，采用 [MIT 许可证](LICENSE)。
 
----
-
-在 Apple Silicon 上实测过选项目、审批和文件修改。Intel 版仅检查了构建与签名。项目由社区独立维护，采用 [MIT 许可证](LICENSE)。
-
-[升级与卸载](docs/install.md#检查更新与卸载) · [兼容性与验证范围](docs/design.md#验证范围) · [更新记录](CHANGELOG.md) · [报告问题](https://github.com/NancyBo999/orca-cage-bridge/issues/new/choose) · [安全问题私下报告](SECURITY.md#报告问题) · [参与开发](CONTRIBUTING.md)
+[兼容性与验证范围](docs/design.md#验证范围) · [更新记录](CHANGELOG.md) · [报告问题](https://github.com/NancyBo999/orca-cage-bridge/issues/new/choose) · [安全说明](SECURITY.md) · [参与开发](CONTRIBUTING.md)

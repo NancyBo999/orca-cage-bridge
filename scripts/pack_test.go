@@ -11,11 +11,12 @@ import (
 
 // Orca's content hash covers these two files too. No other hidden entry
 // belongs in the distribution, even inside the optional plugin directory.
-func TestButtonMetadataOnly(t *testing.T) {
+func TestPluginMetadataOnly(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		allowed bool
 	}{{"button/.gitattributes", true}, {"button/.gitignore", true}, {"button/.env", false},
+		{"plugin/.gitattributes", true}, {"plugin/.gitignore", true}, {"plugin/.orca/hidden", false}, {"plugin/.env", false},
 		{"button/src/.gitignore", false}, {".gitignore", false}, {"button/.gitignore/private", false}} {
 		root := filepath.Join(t.TempDir(), "Orca-Cage-Bridge-test-macOS")
 		path := filepath.Join(root, tc.name)

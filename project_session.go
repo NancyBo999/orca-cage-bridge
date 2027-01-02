@@ -20,6 +20,9 @@ type projectSession struct {
 	stops    atomic.Uint64
 	queued   atomic.Int64
 	resume   bool
+	detached bool
+	offered  bool
+	bound    *projectScope
 	marks    chatMarkers
 	history  string
 	selected *projectScope
@@ -47,6 +50,8 @@ type projectChange struct {
 	message fields
 	task    string
 	scope   *projectScope // nil means detach
+	follow  bool
+	raw     []byte // exact held turn for first-use attachment
 }
 
 var errRotate = errors.New("切换 Claude 工作目录")
@@ -59,6 +64,7 @@ func (b bridge) projectChat(parent context.Context, dir string, launch, base inv
 	defer cancel(nil)
 	input := make(chan incomingFrame, maxPendingFrames)
 	p := &projectSession{bridge: b, base: base, marks: marks, in: input, resume: slices.Contains(base.args, "--resume")}
+	p.detached = launch.kind == "chat-only" && marks.detached.exists()
 	// A single scanner owns buffered data for the full lifetime of the SDK.
 	go func() {
 		defer close(input)
@@ -98,10 +104,45 @@ func (b bridge) projectChat(parent context.Context, dir string, launch, base inv
 		if ctx.Err() != nil {
 			return 130, nil
 		}
-		if p.marks.detached != "" && !p.marks.detached.set() {
+		if p.change.follow {
+			// Relaunch the original workspace only after a successful local
+			// verification. Never use the old project as a fallback.
+			scope := p.change.scope
+			if scope == nil || !b.sameWorkspace(ctx, *scope) {
+				return 77, errPickChanged
+			}
+			s, err := b.status(ctx)
+			if err != nil {
+				return 77, err
+			}
+			// Losing the Git pointer while rotating must never enable a shell.
+			b.fileView = scope.linked != ""
+			if _, err = s.authorized(scope.dir); b.fileView != errors.Is(err, errGit) {
+				return 77, errPickChanged
+			}
+			dir, err = b.verify(ctx, s, false)
+			if err != nil || dir != scope.dir || !b.sameWorkspace(ctx, *scope) {
+				return 77, errPickChanged
+			}
+			launch = base.resumeInWorkspace(p.resume, b.fileView)
+			if p.marks.detached.exists() {
+				if err := os.Remove(string(p.marks.detached)); err != nil {
+					return 77, errPickChanged
+				}
+			}
+			p.selected, p.detached, p.bound, p.bridge = nil, false, scope, b
+			continue
+		}
+		// A temporary picker choice expires on reconnect. Only an explicit
+		// detach should suppress following the native chat on the next launch.
+		if p.change.scope == nil && p.marks.detached != "" && !p.marks.detached.set() {
 			return 77, errPickChanged
 		}
 		p.selected = p.change.scope
+		p.bound = nil
+		p.detached = p.selected == nil
+		b.fileView = p.selected != nil
+		p.bridge = b
 		launch = base.relaunch(p.selected != nil, p.resume)
 		if p.selected != nil {
 			if err := b.confirmScope(ctx, *p.selected); err != nil {
@@ -127,9 +168,20 @@ func (p *projectSession) forward(w *sessionWire, raw []byte, m fields, epoch uin
 	}
 	stopped := func() bool { return epoch != p.stops.Load() }
 	// An already stopped task is refused below without rechecking its project.
+	if w.contextRoot != nil && !stopped() && !w.contextRoot.valid() {
+		return errPickChanged
+	}
 	if p.selected != nil && !stopped() {
 		if err := p.bridge.confirmScope(w.ctx, *p.selected); err != nil {
 			return err
+		}
+	}
+	if p.bound != nil && !stopped() && !p.bridge.sameWorkspace(w.ctx, *p.bound) {
+		return errPickChanged
+	}
+	if (w.worktree || p.bound != nil) && !stopped() {
+		if err := p.bridge.stillShared(w.ctx, w.dir); err != nil {
+			return errPickChanged
 		}
 	}
 	if p.history != "" && !stopped() {
@@ -203,8 +255,11 @@ func (p *projectSession) resumeGuest(w *sessionWire) error {
 	if err := p.controls.restore(w); err != nil {
 		return err
 	}
+	if next.raw != nil {
+		return p.forward(w, next.raw, next.message, next.epoch)
+	}
 	if next.task == "" {
-		return localProjectReply(w.sdk, next.message, w.projectStatus())
+		return localProjectReply(w.sdk, next.message, w.projectReceipt())
 	}
 	line, err := userWithContext(next.message, "", next.task)
 	if err != nil {
@@ -244,8 +299,15 @@ func (p *projectSession) stream(w *sessionWire) error {
 		case result := <-answer:
 			stop()
 			answer = nil
-			if result.err == nil && p.stops.Load() != pending.epoch {
+			if p.stops.Load() != pending.epoch {
 				result.err = errPickCancelled
+			}
+			if result.err == errChatOnly && pending.raw != nil && w.limited {
+				if err := p.forward(w, pending.raw, pending.message, pending.epoch); err != nil {
+					return err
+				}
+				pending = nil
+				continue
 			}
 			if result.err != nil || !p.controls.ready() || !w.canChoose() {
 				if result.err == nil {
@@ -284,7 +346,8 @@ func (p *projectSession) stream(w *sessionWire) error {
 				}
 			}
 			cmd, ok := chatCommand(m, w.session)
-			if !ok && cmd.refusal == "" {
+			auto := !ok && cmd.refusal == "" && p.firstUse(w, m)
+			if !ok && cmd.refusal == "" && !auto {
 				if err := p.forward(w, raw, m, user.epoch); err != nil {
 					return err
 				}
@@ -302,13 +365,16 @@ func (p *projectSession) stream(w *sessionWire) error {
 				}
 				continue
 			}
-			if cmd.action == "当前项目" || cmd.action == "退出项目" && w.limited {
-				if err := localProjectReply(w.sdk, m, w.projectStatus()); err != nil {
+			if cmd.action == "当前项目" || cmd.action == "退出项目" && w.limited || cmd.action == followCurrent && !w.limited && !w.selected {
+				if cmd.action == "退出项目" {
+					p.offered = true
+				}
+				if err := localProjectReply(w.sdk, m, w.projectReceipt()); err != nil {
 					return err
 				}
 				continue
 			}
-			if !p.controls.ready() || !w.canChoose() || slices.Contains(p.base.args, "--fork-session") || slices.Contains(p.base.args, "--no-session-persistence") || slices.Contains(p.base.args, "--tools") {
+			if !p.canRotate(w) {
 				if err := localProjectReply(w.sdk, m, "当前聊天尚未就绪、仍有任务或工具受限。本次任务未发送。请等待当前回复结束再选项目。"); err != nil {
 					return err
 				}
@@ -323,6 +389,21 @@ func (p *projectSession) stream(w *sessionWire) error {
 			answer = replies
 			ctx, cancel := context.WithCancel(w.ctx)
 			stop = cancel
+			if auto || cmd.action == followCurrent {
+				p.offered = true
+				pending.follow = true
+				if auto {
+					pending.raw = raw
+				}
+				if user.epoch != p.stops.Load() {
+					cancel()
+				}
+				go func() {
+					scope, err := p.bridge.followWorkspace(ctx, auto)
+					replies <- selection{scope, err}
+				}()
+				continue
+			}
 			current := w.dir
 			if w.limited {
 				current = ""

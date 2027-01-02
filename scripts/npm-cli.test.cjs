@@ -37,7 +37,7 @@ function fixture(t) {
       'exit 37'
     ].join('\n'), { mode: 0o700 })
     fs.writeFileSync(path.join(source, '启用选择项目按钮.command'),
-      '[[ -t 0 && -t 1 && $# == 0 ]] && echo BUTTON_OK\n', { mode: 0o700 })
+      '[[ -t 0 && -t 1 ]] || exit 5; if [[ $# == 0 ]]; then echo BUTTON_OK; elif [[ $# == 1 && "$1" == --panel ]]; then echo PANEL_OK; else exit 6; fi\n', { mode: 0o700 })
     execFileSync('/usr/bin/ditto', ['-c', '-k', '--norsrc', '--keepParent', source, zip])
     fs.writeFileSync(digest, createHash('sha256').update(fs.readFileSync(zip)).digest('hex') + '\n')
   }
@@ -55,7 +55,7 @@ test('help and version do not require an archive', t => {
 
 test('unknown commands, extra arguments and inherited names never run', t => {
   const f = fixture(t)
-  for (const cmd of [['other'], ['__proto__'], ['constructor'], ['install', '--extra'], ['button', '--approve']]) {
+  for (const cmd of [['other'], ['__proto__'], ['constructor'], ['install', '--extra'], ['button', '--approve'], ['panel','--approve']]) {
     assert.equal(f.run(...cmd).status, 2)
   }
   f.clean()
@@ -98,6 +98,7 @@ test('button needs a terminal and hands off to the interactive launcher without 
   const f = fixture(t)
   f.pack()
   assert.match(f.run('button').stderr, /交互终端/)
+  assert.match(f.run('panel').stderr, /交互终端/)
   const pty = [
     'import os, pty, select, subprocess, sys',
     'master, slave = pty.openpty()',
@@ -109,6 +110,10 @@ test('button needs a terminal and hands off to the interactive launcher without 
     { cwd: f.root, env: f.env, encoding: 'utf8', timeout: 10000 })
   assert.equal(button.status, 0, button.stderr)
   assert.match(button.stdout, /BUTTON_OK/, button.stderr)
+  const panel = spawnSync('/usr/bin/python3', ['-c', pty, process.execPath, f.cli, 'panel'],
+    { cwd: f.root, env: f.env, encoding: 'utf8', timeout: 10000 })
+  assert.equal(panel.status, 0, panel.stderr)
+  assert.match(panel.stdout, /PANEL_OK/, panel.stderr)
   f.clean()
 })
 

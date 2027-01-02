@@ -74,7 +74,9 @@ func parseLaunch(argv []string) (invocation, error) {
 			return invocation{kind: "info", args: []string{"--version"}}, nil
 		case "-h", "--help":
 			return invocation{kind: "info", args: []string{"--help"}}, nil
-		case "--doctor", "--bridge-version", "--projects", "--check", "--support", "--install", "--rollback":
+		case "--doctor", "--bridge-version", "--projects", "--check", "--support", "--install", "--rollback", "--project-memory":
+			return invocation{kind: argv[0]}, nil
+		case "--panel-status", "--panel-share", "--usage", "--refresh-usage":
 			return invocation{kind: argv[0]}, nil
 		}
 	}

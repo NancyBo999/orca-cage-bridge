@@ -6,7 +6,8 @@ const worktreeId = 'local-repo::/project with spaces'
 const identity = 'wt2:local:33333333-3333-4333-8333-333333333333'
 const context = { workspaceId: 'identity:' + identity, displayName: 'Example', branch: '', terminals: [] }
 const focus = { worktreeId, host: 'local', tabHost: 'local', tabId: 'tab-a', sessionId: id,
-  contentType: 'agent-session', agent: 'claude', configured: true, profile: 'local-default' }
+  contentType: 'agent-session', agent: 'claude', provider: 'claude', stagedAt: null, fence: 5,
+  configured: true, profile: 'local-default' }
 const place = { orcaSessionId: id, worktreeId, hostId: 'local', kind: 'chat', agent: 'claude',
   state: 'done', mainAgentState: 'done', lastAssistantMessage: 'PRIVATE', title: 'PRIVATE' }
 const current = { orcaSessionId: id, kind: 'chat', places: [place] }
@@ -54,6 +55,39 @@ test('only a click can send, only to this Claude tab, and only the bare local co
   assert.equal(t.host.callsOf('workspace.readContext').length >= 2, true)
   assert.equal(t.host.callsOf('statusBar.update').length >= 2, true)
   await t.finish()
+})
+
+test('a composer switch to Claude takes effect on the very first picker click', async () => {
+  const switched = { ...focus, provider: 'codex', stagedAt: 12 }
+  for (const blank of [false,true]) {
+    const t = await setup({api: {focus: async () => switched},
+      current: {...current, places: blank ? [] : [{...place, agent:'codex'}]},
+      empty: {...empty, agent:'codex'} })
+    await t.press()
+    assert.deepEqual(t.sends(), [['agent','send','orca_session_id:' + id,'--text','选项目']])
+    await t.finish()
+  }
+})
+
+test('a click waits for the same tab to finish saving the new Claude choice', async () => {
+  let settled = false
+  const t = await setup({api: {focus: async () => settled ? {...focus,provider:'codex',stagedAt:12} :
+    {...focus,provider:'codex',agent:'codex'}, pause:async()=>{settled=true}},
+    current: {...current, places: [{...place, agent:'codex'}]} })
+  await t.press()
+  assert.equal(t.sends().length,1)
+  await t.finish()
+})
+
+test('a pending switch away, invalid staged choice or another runtime cannot receive the picker', async () => {
+  for (const change of [{agent:'codex',stagedAt:22}, {provider:'codex'}, {fence:10},
+    {provider:'codex',stagedAt:11}, {stagedAt:23}]) {
+    let n = 0
+    const t = await setup({api: {focus: async () => ++n < 3 ? focus : {...focus,...change}}})
+    await t.press()
+    assert.deepEqual(t.sends(),[])
+    await t.finish()
+  }
 })
 
 test('no current workspace or an unverified active tab never falls back to another chat', async () => {

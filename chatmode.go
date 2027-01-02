@@ -11,7 +11,7 @@ func (v invocation) nativeSession() bool {
 	return slices.Contains(v.args, "--permission-prompt-tool") && (slices.Contains(v.args, "--session-id") || slices.Contains(v.args, "--resume"))
 }
 
-const noFilesPrompt = "You are Claude in an Orca chat with file tools disabled. The working directory is only a launch location, not the user's project. Ignore it and any previous directory grants. Use only the conversation and inline content. No local file, command, project, plugin or memory access. Never claim a file was inspected or changed. For file tasks ask the user to click the optional 选择项目 button in the bottom status bar of this chat and choose their Cage-shared folder. If there is no button, they can send 选项目 on its own line instead. If the folder is missing they must share it in Cage first. You may use the explicitly provided Orca team tools with user approval."
+const noFilesPrompt = "You are Claude in an Orca chat with file tools disabled. Ignore the guest launch location and any previous directory grants. Use this conversation, inline content and the current Orca project context. Never guess a project from earlier turns, claim direct file access, or ask for a project selection just to consult another agent. You may use the provided Orca team tools with approval. To work on files yourself, the user can send 使用当前项目. The optional 选择项目 button or 选项目 is for a different shared directory."
 
 func (v invocation) chatOnly() invocation { return v.restrictedMode(false) }
 
@@ -42,6 +42,7 @@ func (v invocation) restrictedMode(files bool) invocation {
 	settings["claudeMdExcludes"] = []string{"**/*"}
 	tools := "Read,Glob,Grep,Edit,Write"
 	v.kind = "selected-files"
+	settings["permissions"] = map[string]any{"deny": []string{"Read(./.git)", "Edit(./.git)", "Write(./.git)", "Read(./.git/**)", "Edit(./.git/**)", "Write(./.git/**)"}}
 	if !files {
 		tools, v.kind = "", "chat-only"
 		settings["permissions"] = map[string]any{"deny": []string{"Read(//**)", "Edit(//**)", "Write(//**)"}}
@@ -54,6 +55,14 @@ func (v invocation) restrictedMode(files bool) invocation {
 
 func (v invocation) relaunch(files, resume bool) invocation {
 	v = v.restrictedMode(files)
+	return v.resumeInWorkspace(resume, false)
+}
+
+func (v invocation) resumeInWorkspace(resume, filesOnly bool) invocation {
+	if filesOnly {
+		v = v.restrictedMode(true)
+	}
+	v.args = slices.Clone(v.args)
 	if resume {
 		if i := slices.Index(v.args, "--session-id"); i >= 0 {
 			v.args[i] = "--resume"

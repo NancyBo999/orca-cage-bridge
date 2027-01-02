@@ -29,7 +29,7 @@ func projectList(s snapshot) []string {
 			continue
 		}
 		for _, p := range group.Folders {
-			if real, err := s.authorized(p); err == nil && real == p && safeTask(p) && !strings.Contains(p, "\n") {
+			if real, err := s.fileDirectory(p); err == nil && real == p && safeTask(p) && !strings.Contains(p, "\n") {
 				paths = append(paths, p)
 			}
 		}
@@ -42,11 +42,19 @@ type projectScope struct {
 	dir    string
 	info   os.FileInfo
 	origin string
+	linked string // nonempty only for a linked checkout with host-only Git
 }
 
 func (s projectScope) valid() bool {
 	info, err := os.Lstat(s.dir)
-	return err == nil && info.IsDir() && s.info != nil && os.SameFile(s.info, info)
+	if err != nil || !info.IsDir() || s.info == nil || !os.SameFile(s.info, info) {
+		return false
+	}
+	if s.linked != "" {
+		common, ok := linkedMetadata(s.dir)
+		return ok && common == s.linked
+	}
+	return true
 }
 
 var errPickCancelled = errors.New("已取消选择，原项目保持不变。本次任务未发送。")
@@ -80,7 +88,7 @@ func (b bridge) chooseProject(ctx context.Context, current, task string) (projec
 	choices := make([]projectScope, len(paths))
 	for i, p := range paths {
 		st, _ := os.Lstat(p)
-		choices[i] = projectScope{p, st, who}
+		choices[i] = projectScope{dir: p, info: st, origin: who}
 	}
 	if ctx.Err() != nil {
 		return projectScope{}, errPickCancelled
@@ -115,6 +123,7 @@ func (b bridge) confirmScope(ctx context.Context, scope projectScope) error {
 		return errPickChanged
 	}
 	b.dir = scope.dir
+	b.fileView = true
 	dir, err := b.verify(ctx, s, false)
 	if err != nil || dir != scope.dir || !scope.valid() || ctx.Err() != nil {
 		return errPickChanged

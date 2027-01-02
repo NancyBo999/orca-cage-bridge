@@ -179,6 +179,10 @@ func (b bridge) collectHealth(ctx context.Context, r *supportReport) (int, error
 		r.Cage = publicVersion(string(raw))
 	}
 	_, err = s.authorized(b.dir)
+	if errors.Is(err, errGit) {
+		b.fileView = true
+		_, err = s.fileDirectory(b.dir)
+	}
 	if err != nil && !errors.Is(err, errShare) {
 		return 77, err
 	}
@@ -190,6 +194,8 @@ func (b bridge) collectHealth(ctx context.Context, r *supportReport) (int, error
 	r.Mode = "shared"
 	if limited {
 		r.Mode = "chat-only"
+	} else if b.fileView {
+		r.Mode = "workspace-files"
 	}
 	health, err := b.probe(ctx, dir)
 	if err != nil {
@@ -215,7 +221,9 @@ func (b bridge) check(ctx context.Context, support bool) (int, error) {
 	}
 	mode := "共享项目 · 允许在 Cage 授权范围内使用工具"
 	if r.Mode == "chat-only" {
-		mode = "纯聊天 · 本机目录未共享。切到 Claude 后点底部「选择项目」或发送「选项目」可选择已共享目录"
+		mode = "纯聊天 · 本机目录未共享。首次发任务时可确认共享当前项目，临时换目录才需「选择项目」"
+	} else if r.Mode == "workspace-files" {
+		mode = "当前 Orca 工作树 · 文件已共享，Git 和命令留在 Mac"
 	}
 	fmt.Fprintln(b.out, "Orca Cage Bridge", r.Bridge, "· 当前检查目录为"+mode)
 	fmt.Fprintln(b.out, "Cage", r.Cage, "· 网络检查、默认账号与挂载通过")

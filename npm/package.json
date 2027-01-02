@@ -1,6 +1,6 @@
 {
   "name": "orca-cage-bridge",
-  "version": "1.4.0",
+  "version": "1.6.0",
   "private": true,
   "description": "Install Orca Cage Bridge for macOS. Use Claude Code in a Claude Cage VM from Orca chat.",
   "bin": {

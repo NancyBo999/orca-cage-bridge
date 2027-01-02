@@ -3,27 +3,30 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
 )
 
-var version = "1.4.0"
+var version = "1.6.0"
 
 type bridge struct {
 	home, dir       string
-	orcaPath        string // diagnostic CLI only, never taken from the caller
+	orcaPath        string // local Orca CLI, never taken from the caller
 	in              io.Reader
 	out, diagnostic io.Writer
 	timeout, poll   time.Duration
 	team            *team
 	choose          projectChooser
+	fileView        bool // scoped to a file-restricted guest or a read-only check
 }
 
 var (
@@ -63,6 +66,26 @@ func (b bridge) capture(ctx context.Context, dir string, args ...string) ([]byte
 func (b bridge) agent(ctx context.Context, method string) ([]byte, error) {
 	return b.capture(ctx, b.home, "agent", "call", method, "--scope", "local", "--config", b.config())
 }
+
+// The two callers choose a fixed operation and construct its exact input.
+// Never forward a panel request, account ID or host diagnostics to logs.
+func (b bridge) agentAction(ctx context.Context, method string, input map[string]any) bool {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	data, err := json.Marshal(input)
+	if err != nil {
+		return false
+	}
+	cmd := b.command(ctx, b.home, "agent", "call", method, "--scope", "local", "--config", b.config(), "--input", "-")
+	cmd.Stdin = bytes.NewReader(data)
+	raw, err := cmd.Output()
+	if err != nil || ctx.Err() != nil {
+		return false
+	}
+	_, err = parseReply[json.RawMessage](raw, b.config())
+	return err == nil
+}
+
 func (b bridge) status(ctx context.Context) (snapshot, error) {
 	raw, err := b.agent(ctx, "status")
 	if err != nil {
@@ -75,7 +98,7 @@ func (b bridge) stillShared(ctx context.Context, dir string) error {
 	if err != nil {
 		return err
 	}
-	now, err := s.authorized(dir)
+	now, err := b.directory(s, dir)
 	if err != nil {
 		return err
 	}
@@ -89,7 +112,7 @@ func (b bridge) verify(ctx context.Context, s snapshot, catalog bool) (string, e
 	if catalog {
 		dir = s.Workspace
 	}
-	dir, err := s.authorized(dir)
+	dir, err := b.directory(s, dir)
 	if err != nil {
 		return "", err
 	}
@@ -139,6 +162,14 @@ func (b bridge) start(ctx context.Context, args []string) (int, error) {
 		fmt.Fprintln(b.out, "orca-cage-claude", version)
 		return 0, nil
 	}
+	if launch.kind == "--project-memory" {
+		// Local Codex/Antigravity startup rule. Missing or unverified
+		// context is silent and never starts Cage or a model.
+		if note := b.localNotes(ctx); note != "" {
+			fmt.Fprintln(b.out, note)
+		}
+		return 0, nil
+	}
 	if launch.kind == "--install" || launch.kind == "--rollback" {
 		return b.install(launch.kind == "--rollback")
 	}
@@ -152,6 +183,15 @@ func (b bridge) start(ctx context.Context, args []string) (int, error) {
 	if launch.kind == "--projects" {
 		if err := b.projects(ctx, s); err != nil {
 			return 69, err
+		}
+		return 0, nil
+	}
+	if launch.kind == "--panel-status" || launch.kind == "--panel-share" {
+		return b.panelCommand(ctx, s, launch.kind == "--panel-share")
+	}
+	if launch.kind == "--usage" || launch.kind == "--refresh-usage" {
+		if json.NewEncoder(b.out).Encode(b.readUsage(ctx, launch.kind == "--refresh-usage")) != nil {
+			return 74, errGuest
 		}
 		return 0, nil
 	}
@@ -183,16 +223,30 @@ func (b bridge) start(ctx context.Context, args []string) (int, error) {
 		} else if _, err := s.authorized(b.dir); errors.Is(err, errShare) {
 			// Never let Cage's implicit project sharing see this directory.
 			// Use an already mounted workspace with all file tools disabled.
-			launch = launch.chatOnly()
+			launch = launch.relaunch(false, false)
+		} else if errors.Is(err, errGit) && b.team.dir == b.dir && !slices.Contains(base.args, "--tools") {
+			// The exception below requires a verified single-folder linked
+			// checkout. Never make a general launch less restrictive.
+			b.fileView = true
+			launch = base.relaunch(true, false)
+		} else if slices.Contains(launch.args, "--resume") {
+			launch.args = append(slices.Clone(launch.args), "--system-prompt-snapshot", "off")
 		}
 	} else {
 		b.team = nil
+	}
+	if launch.kind == "--doctor" {
+		b.fileView = true
 	}
 	dir, err := b.verify(ctx, s, launch.kind == "catalog" || launch.kind == "chat-only")
 	if err != nil {
 		return 77, err
 	}
 	if launch.kind == "--doctor" {
+		if _, err := s.authorized(dir); errors.Is(err, errGit) {
+			fmt.Fprintln(b.out, "Orca → Cage", version, "· 当前 Orca 工作树已挂载 · 可读写文件，Git 和命令留在 Mac")
+			return 0, nil
+		}
 		fmt.Fprintln(b.out, "Orca → Cage", version, "· 虚拟机与网络检查通过 · 默认账号就绪 · 当前目录已在虚拟机挂载")
 		return 0, nil
 	}
@@ -220,10 +274,41 @@ func (b bridge) relayOnce(parent context.Context, dir string, launch invocation,
 	if project != nil {
 		wire.controls = &project.controls
 		wire.selected = project.selected != nil
+		wire.detached = project.detached
+		wire.worktree = b.fileView && !wire.selected && !wire.limited
+		if !wire.limited && !slices.Contains(project.base.args, "--tools") && !slices.Contains(project.base.args, "--no-session-persistence") {
+			info, err := os.Lstat(dir)
+			if err != nil || !info.IsDir() {
+				stdin.Close()
+				return 77, errPickChanged
+			}
+			wire.contextRoot = &projectScope{dir: dir, info: info}
+			if wire.worktree {
+				var ok bool
+				if wire.contextRoot.linked, ok = linkedMetadata(dir); !ok {
+					stdin.Close()
+					return 77, errPickChanged
+				}
+			}
+			wire.pkg = packageName(dir)
+			if !wire.selected {
+				wire.checkShared = func(ctx context.Context) error { return b.stillShared(ctx, dir) }
+			}
+		}
+		if wire.selected {
+			// Capture this guest's selection, never follow a subsequent rotation.
+			scope := *project.selected
+			wire.selectedTarget = func(ctx context.Context) (destination, error) {
+				if scope.dir != dir {
+					return destination{}, errPickChanged
+				}
+				return b.selectedDestination(ctx, scope)
+			}
+		}
 	}
 	if b.team != nil && launch.nativeSession() && launch.progressSession != "" {
-		wire.progress = &thinkingProgress{session: launch.progressSession, limited: wire.limited}
-		if wire.selected {
+		wire.progress = &thinkingProgress{session: launch.progressSession, limited: wire.limited, worktree: wire.worktree}
+		if wire.selected || wire.worktree {
 			wire.progress.project = dir
 		}
 	}

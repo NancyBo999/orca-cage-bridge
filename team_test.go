@@ -27,13 +27,15 @@ func TestConsultIsConfirmedAndBoundToOneNewChat(t *testing.T) {
 				target = "bash"
 			}
 			task := "请检查这一行，保留原文 $(echo secret) 和换行\n下一行"
+			approved := ""
 			n, launch, send, reads, shows := 0, 0, 0, 0, 0
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			c := &team{id: selfID, dir: dir}
 			c.confirm = func(_ context.Context, a approval) decision {
 				n++
-				if a.Directory != dir || a.Task != task || !strings.Contains(strings.ToLower(a.Target), target) {
+				approved = a.Task
+				if a.Directory != dir || !strings.HasSuffix(approved, "\n"+task) || !strings.Contains(approved, dir) || !strings.Contains(strings.ToLower(a.Target), target) {
 					t.Error("wrong approval scope")
 				}
 				if scenario == "cancelled" {
@@ -52,6 +54,10 @@ func TestConsultIsConfirmedAndBoundToOneNewChat(t *testing.T) {
 				data := map[string]any{}
 				switch cmd {
 				case "agent show":
+					if slices.Contains(args, "orca_session_id:"+childID) {
+						data["places"] = []any{map[string]string{"kind": "chat", "agent": agent, "hostId": "local", "worktreeId": "same", "orcaSessionId": childID}}
+						break
+					}
 					shows++
 					host := "local"
 					if scenario == "remote" {
@@ -108,7 +114,7 @@ func TestConsultIsConfirmedAndBoundToOneNewChat(t *testing.T) {
 					}
 					entries := []map[string]string{}
 					if reads > 1 || scenario == "existing" {
-						entries = []map[string]string{{"kind": "message", "role": "user", "text": task}, {"kind": "message", "role": "assistant", "text": "TEAM_OK"}}
+						entries = []map[string]string{{"kind": "message", "role": "user", "text": approved}, {"kind": "message", "role": "assistant", "text": "TEAM_OK"}}
 					}
 					if scenario == "extra-message" && reads > 1 {
 						entries = append(entries, map[string]string{"kind": "message", "role": "user", "text": "PRIVATE"})
@@ -119,7 +125,7 @@ func TestConsultIsConfirmedAndBoundToOneNewChat(t *testing.T) {
 					data["entries"] = entries
 				case "agent send":
 					send++
-					if n != 1 || reads != 1 || !slices.Contains(args, "orca_session_id:"+childID) || !slices.Contains(args, task) {
+					if n != 1 || reads != 1 || !slices.Contains(args, "orca_session_id:"+childID) || argValue(args, "--text") != approved {
 						t.Fatal("wrong send")
 					}
 					if scenario == "failed-send" {
@@ -140,7 +146,7 @@ func TestConsultIsConfirmedAndBoundToOneNewChat(t *testing.T) {
 				}
 				return json.Marshal(data)
 			}
-			got, err := c.consult(ctx, target, task)
+			got, err := (&sessionWire{team: c, dir: dir}).consult(ctx, target, task, "")
 			valid := scenario == "ok" || scenario == "codex"
 			if (err == nil) != valid || valid && got != "TEAM_OK" || !valid && got != "" {
 				t.Fatalf("unexpected result %q, %v", got, err)
@@ -183,7 +189,7 @@ func TestCurrentGeminiComesFromOrca(t *testing.T) {
 			}
 			return json.RawMessage(tc.catalog), nil
 		}}
-		if got := c.gemini(context.Background(), "here"); got != tc.want {
+		if got := c.gemini(context.Background(), "id:here"); got != tc.want {
 			t.Errorf("selected %q, wanted %q", got, tc.want)
 		}
 	}

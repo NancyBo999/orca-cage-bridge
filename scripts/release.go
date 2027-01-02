@@ -12,15 +12,19 @@ import (
 
 // Intentionally enumerate the distribution. In particular, do not copy
 // drafts from docs/ or newly dropped modules from the trusted worker.
-// The two tests and two dotfiles belong to Orca's plugin content hash.
+// Orca also hashes each plugin’s tests and tracked dotfiles.
 var releaseFiles = []string{
 	"README.md", "LICENSE", "SECURITY.md", "CONTRIBUTING.md", "CHANGELOG.md",
 	"docs/快速开始.txt", "docs/install.md", "docs/design.md", "docs/english.md", "docs/operations.md",
-	"docs/model-picker.png", "docs/project-picker.png", "docs/project-button-dialog.png",
+	"docs/interface.svg", "docs/model-picker.png", "docs/project-picker.png", "docs/project-button-dialog.png",
 	"docs/thinking-progress.png", "docs/thinking-summary.png",
 	"button/README.md", "button/orca-plugin.json", "button/.gitignore", "button/.gitattributes",
 	"button/src/local.mjs", "button/src/worker.mjs", "button/src/focus.test.mjs", "button/src/worker.test.mjs",
-	"scripts/安装或更新.command", "scripts/启用选择项目按钮.command", "scripts/恢复上一版.command",
+	"plugin/README.md", "plugin/orca-plugin.json", "plugin/.gitignore", "plugin/.gitattributes", "plugin/tsconfig.json",
+	"plugin/src/adapter.test.ts", "plugin/src/local.d.mts", "plugin/src/local.mjs", "plugin/src/panel.check.ts",
+	"plugin/src/panel.test.tsx", "plugin/src/panel.tsx", "plugin/src/protocol.ts", "plugin/src/usage.ts",
+	"plugin/src/worker.test.ts", "plugin/src/worker.ts",
+	"scripts/启用Claude侧栏.command", "scripts/安装或更新.command", "scripts/启用选择项目按钮.command", "scripts/恢复上一版.command",
 	"scripts/检查连接.command", "scripts/可用项目.command", "scripts/诊断报告.command",
 }
 
@@ -39,8 +43,9 @@ func releaseInput(src, name string) ([]byte, error) {
 	return os.ReadFile(p)
 }
 
-func prepare(src, dst, buttonHash string) error {
-	if !regexp.MustCompile("^[0-9a-f]{64}$").MatchString(buttonHash) {
+func prepare(src, dst, buttonHash, panelHash string) error {
+	validHash := regexp.MustCompile("^[0-9a-f]{64}$")
+	if !validHash.MatchString(buttonHash) || !validHash.MatchString(panelHash) {
 		return fmt.Errorf("invalid Orca plugin content hash")
 	}
 	const bin = "bin/orca-cage-claude"
@@ -78,6 +83,9 @@ func prepare(src, dst, buttonHash string) error {
 		}
 	}
 	if err := write("button.sha256", []byte(buttonHash+"\n")); err != nil {
+		return err
+	}
+	if err := write("plugin.sha256", []byte(panelHash+"\n")); err != nil {
 		return err
 	}
 	sort.Strings(checks)

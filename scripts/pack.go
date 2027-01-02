@@ -13,11 +13,11 @@ import (
 )
 
 func main() {
-	if len(os.Args) != 4 || filepath.Base(os.Args[1]) != os.Args[1] || !strings.HasPrefix(os.Args[1], "Orca-Cage-Bridge-") {
-		fmt.Fprintln(os.Stderr, "usage: pack Orca-Cage-Bridge-<version>-macOS source-root button-hash")
+	if len(os.Args) != 5 || filepath.Base(os.Args[1]) != os.Args[1] || !strings.HasPrefix(os.Args[1], "Orca-Cage-Bridge-") {
+		fmt.Fprintln(os.Stderr, "usage: pack Orca-Cage-Bridge-<version>-macOS source-root button-hash panel-hash")
 		os.Exit(2)
 	}
-	if err := prepare(os.Args[2], os.Args[1], os.Args[3]); err != nil {
+	if err := prepare(os.Args[2], os.Args[1], os.Args[3], os.Args[4]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
@@ -44,7 +44,8 @@ func pack(root string) (result error) {
 		}
 		// Orca includes the two checked-in plugin metadata files in its
 		// approval fingerprint. Keep the source and zip plugin identical.
-		metadata := filepath.Dir(path) == filepath.Join(root, "button") &&
+		parent := filepath.Dir(path)
+		metadata := (parent == filepath.Join(root, "button") || parent == filepath.Join(root, "plugin")) &&
 			!d.IsDir() && (d.Name() == ".gitignore" || d.Name() == ".gitattributes")
 		if strings.HasPrefix(d.Name(), ".") && !metadata {
 			return fmt.Errorf("hidden release file %q", path)

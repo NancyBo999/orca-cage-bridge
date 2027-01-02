@@ -62,14 +62,18 @@ type pickerRun struct {
 }
 
 func openPickerChat(t *testing.T, s sandbox, dir string, choose projectChooser, options []string) *pickerRun {
+	return openPickerWithTeam(t, s, dir, choose, options, projectTeam(dir), projectGuest)
+}
+
+func openPickerWithTeam(t *testing.T, s sandbox, dir string, choose projectChooser, options []string, link *team, guest string) *pickerRun {
 	t.Helper()
 	writeFile(t, s.bin, strings.Replace(fakeCage, "    cat;;", `    shift; exec "$HOME/chat" "$@";;`, 1))
-	writeFile(t, s.home+"/chat", projectGuest)
+	writeFile(t, s.home+"/chat", guest)
 	src, in := io.Pipe()
 	out, dst := io.Pipe()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	r := &pickerRun{in, bufio.NewReader(out), make(chan int, 1), &bytes.Buffer{}, cancel}
-	b := bridge{home: s.home, dir: dir, in: src, out: dst, diagnostic: r.diag, timeout: 2 * time.Second, poll: time.Second, team: projectTeam(dir), choose: choose}
+	b := bridge{home: s.home, dir: dir, in: src, out: dst, diagnostic: r.diag, timeout: 2 * time.Second, poll: time.Second, team: link, choose: choose}
 	go func() { code := b.run(ctx, options); r.done <- code; dst.Close(); src.Close() }()
 	t.Cleanup(func() { cancel(); in.Close(); out.Close() })
 	return r
@@ -224,6 +228,9 @@ func TestSwitchKeepsSessionAndRestoresOnlyAllowedControls(t *testing.T) {
 		switch e.Kind {
 		case "initialize":
 			seen[e.Kind] = strings.Contains(e.Req.text("appendSystemPrompt"), "Keep this guidance.") && strings.Contains(e.Req.text("appendSystemPrompt"), target)
+			if string(e.Req["sdkMcpServers"]) != `["orca_team"]` || !strings.Contains(e.Req.text("appendSystemPrompt"), "mcp__orca_team__consult") {
+				t.Error("selecting a project lost Claude's consultation tool")
+			}
 		case "set_model":
 			seen[e.Kind] = e.Req.text("model") == "example-high"
 		case "set_permission_mode":

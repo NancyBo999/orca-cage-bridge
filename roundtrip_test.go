@@ -37,10 +37,12 @@ func TestNestedRequestThroughProviderPipes(t *testing.T) {
     exit 0;;`
 			writeFile(t, s.bin, strings.Replace(fakeCage, "    cat;;", guestScript, 1))
 			var review, sends, reads atomic.Int32
+			var approved string
 			caller := &team{id: selfID, dir: s.dir}
 			caller.confirm = func(_ context.Context, a approval) decision {
 				review.Add(1)
-				if approve && a.Task == "Synthetic question" && strings.Contains(a.Target, "gemini-next") {
+				approved = a.Task
+				if approve && strings.HasSuffix(a.Task, "\nSynthetic question") && strings.Contains(a.Task, s.dir) && strings.Contains(a.Target, "gemini-next") {
 					return permitOnce
 				}
 				return cancelTask
@@ -49,6 +51,10 @@ func TestNestedRequestThroughProviderPipes(t *testing.T) {
 				var obj any
 				switch strings.Join(args[:2], " ") {
 				case "agent show":
+					if args[2] == "orca_session_id:"+childID {
+						obj = map[string]any{"places": []any{map[string]string{"hostId": "local", "kind": "chat", "agent": "antigravity", "worktreeId": "a", "orcaSessionId": childID}}}
+						break
+					}
 					obj = map[string]any{"places": []any{map[string]any{"hostId": "local", "kind": "chat", "agent": "claude", "worktreeId": "a", "orcaSessionId": selfID}}}
 				case "worktree show":
 					obj = map[string]any{"worktree": map[string]any{"id": "a", "hostId": "local", "path": s.dir, "address": map[string]string{"environment": "local", "worktree": "id:a"}}}
@@ -59,10 +65,13 @@ func TestNestedRequestThroughProviderPipes(t *testing.T) {
 				case "agent read":
 					entries := []any{}
 					if reads.Add(1) == 2 {
-						entries = []any{map[string]string{"kind": "message", "role": "user", "text": "Synthetic question"}, map[string]string{"kind": "message", "role": "assistant", "text": "SIMULATED_ANSWER"}}
+						entries = []any{map[string]string{"kind": "message", "role": "user", "text": approved}, map[string]string{"kind": "message", "role": "assistant", "text": "SIMULATED_ANSWER"}}
 					}
 					obj = map[string]any{"kind": "chat", "source": "chat", "state": "done", "limited": false, "agent": "antigravity", "orcaSessionId": childID, "entries": entries}
 				case "agent send":
+					if argValue(args, "--text") != approved {
+						return nil, errors.New("message was not approved")
+					}
 					sends.Add(1)
 					obj = map[string]any{"receipt": map[string]string{"kind": "chat", "requestId": reqID, "orcaSessionId": childID}}
 				case "agent wait":

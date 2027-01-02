@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "claude-cage",
   "name": "Claude Cage",
-  "version": "1.1.0",
-  "description": "查看 Cage 共享状态，检查虚拟机、网络与账号，打开已授权的本机工作区。",
+  "version": "1.6.0",
+  "description": "查看 Cage 内 Claude 的用量，点击共享当前项目，检查并打开已共享目录。",
   "engines": {
     "orca": ">=1.4.329"
   },
@@ -18,6 +18,24 @@
         "icon": "blocks",
         "entry": "src/panel.tsx",
         "ui": "components"
+      }
+    ],
+    "commands": [
+      {
+        "id": "refreshUsage",
+        "title": "Claude Cage · 刷新用量",
+        "when": "workspace"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "claude-usage",
+        "text": "Claude 用量",
+        "icon": "gauge",
+        "alignment": "left",
+        "tone": "neutral",
+        "tooltip": "查看 Cage 默认 Claude 账号的已用额度，点击刷新。",
+        "command": "refreshUsage"
       }
     ]
   },

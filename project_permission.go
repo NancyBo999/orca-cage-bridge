@@ -51,6 +51,9 @@ func currentFileRequest(root, tool string, raw json.RawMessage) bool {
 		if part == "" {
 			continue
 		}
+		if strings.EqualFold(part, ".git") {
+			return false
+		}
 		dir = filepath.Join(dir, part)
 		st, err := os.Lstat(dir)
 		if errors.Is(err, os.ErrNotExist) {

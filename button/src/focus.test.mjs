@@ -19,6 +19,16 @@ async function database(options = {}) {
   const profile = join(dir, 'profiles', 'local-default')
   await mkdir(profile, { recursive: true })
   const db = join(profile, 'profile-state.db')
+  const domain = join(dir, 'agent-session-domain.db')
+  const record = { schemaVersion: 2, sessionId: sid, provider: 'claude', lease: { runtimeFence: 7 },
+    location: { workspaceId: worktree, executionHostId: 'local', wslDistro: null },
+    lastTurn: { prompt: 'PRIVATE' }, ...options.record }
+  execFileSync('/usr/bin/sqlite3', ['-batch', '-init', '/dev/null', domain], {
+    input: 'CREATE TABLE agent_session_records(session_id TEXT PRIMARY KEY,record_json TEXT);' +
+      'CREATE TABLE agent_session_tabs(tab_id TEXT,session_id TEXT);' +
+      "INSERT INTO agent_session_records VALUES('" + sid + "'," + literal(record) + ');' +
+      "INSERT INTO agent_session_tabs VALUES('active','" + sid + "');"
+  })
   const index = join(dir, 'orca-profile-index.json')
   await writeFile(index, JSON.stringify({ activeProfileId: 'local-default' }))
   const settings = { agentCmdOverrides: { claude: cli }, agentDefaultArgs: {}, ...options.settings }
@@ -38,7 +48,7 @@ async function database(options = {}) {
       "INSERT INTO profile_state_documents VALUES('settings'," + literal(settings) + ');' +
       'INSERT INTO profile_state_document_parts VALUES ' + insert.join(',') + ';'
   })
-  return { dir, db, index, focus: () => readFocus(dir, cli), cleanup: () => rm(dir, { recursive: true, force: true }) }
+  return { dir, db, domain, index, focus: () => readFocus(dir, cli), cleanup: () => rm(dir, { recursive: true, force: true }) }
 }
 
 test('only the active group and its tab determine the target, never a label or last used time', async () => {
@@ -46,8 +56,53 @@ test('only the active group and its tab determine the target, never a label or l
   try {
     const f = await db.focus()
     assert.deepEqual(f, { profile: 'local-default', worktreeId: worktree, host: 'local', tabHost: 'local',
-      tabId: active.id, sessionId: sid, agent: 'claude', contentType: 'agent-session', configured: true })
+      tabId: active.id, sessionId: sid, agent: 'claude', provider: 'claude', fence: 7, stagedAt: null,
+      contentType: 'agent-session', configured: true })
     assert.equal(JSON.stringify(f).includes('PRIVATE'), false)
+  } finally { await db.cleanup() }
+})
+
+test('the current model wins over the agent saved when the tab opened, in both directions', async () => {
+  for (const [initial, provider] of [['codex','claude'], ['antigravity','claude'], ['claude','codex']]) {
+    const db = await database({ tabs: [{ ...active, agentSessionAgent: initial }], record: {provider} })
+    try {
+      assert.equal((await db.focus())?.agent, provider)
+    } finally { await db.cleanup() }
+  }
+})
+
+test('the composer can stage the next provider before the first message after a switch', async () => {
+  for (const [provider, agent] of [['codex','claude'], ['claude','antigravity']]) {
+    const stagedTargetSelection = {agent, options: {model: 'PRIVATE'}, changedBy: {via:'composer', at: 12345}}
+    const db = await database({ tabs: [{...active, agentSessionAgent: provider}], record: {provider, stagedTargetSelection} })
+    try {
+      const tab = await db.focus()
+      assert.equal(tab?.agent, agent)
+      assert.equal(tab?.provider, provider)
+      assert.equal(tab?.stagedAt, 12345)
+      assert.equal(JSON.stringify(tab).includes('PRIVATE'), false)
+    } finally { await db.cleanup() }
+  }
+})
+
+test('no fallback to a saved Claude label with unverified session or next provider', async () => {
+  for (const record of [{provider:null}, {sessionId:'other'}, {schemaVersion:3},
+    {location:{workspaceId:'elsewhere',executionHostId:'local'}},
+    {location:{workspaceId:worktree,executionHostId:'ssh'}},
+    {location:{workspaceId:worktree,executionHostId:'local',wslDistro:'remote'}},
+    {stagedTargetSelection:{}}, {stagedTargetSelection:{agent:'claude',changedBy:{via:'settings',at:5}}},
+    {lease:{runtimeFence:null}}]) {
+    const db = await database({record})
+    try { assert.equal(await db.focus(), null) } finally { await db.cleanup() }
+  }
+  const db = await database()
+  try {
+    execFileSync('/usr/bin/sqlite3', [db.domain, "UPDATE agent_session_tabs SET tab_id='other'"])
+    assert.equal(await db.focus(), null)
+    await rm(db.domain)
+    assert.equal(await db.focus(), null)
+    await symlink(db.db, db.domain)
+    assert.equal(await db.focus(), null)
   } finally { await db.cleanup() }
 })
 

@@ -11,6 +11,7 @@ import (
 type thinkingProgress struct {
 	session         string
 	limited         bool
+	worktree        bool
 	project         string
 	mu              sync.Mutex
 	stopped, hidden bool
@@ -139,7 +140,9 @@ func (p *thinkingProgress) observe(line []byte) ([]byte, bool) {
 			p.fromSystem, p.partial = false, 0
 			scope := "共享项目"
 			if p.limited {
-				scope = "纯聊天，点底部「选择项目」或发送「选项目」可编辑文件"
+				scope = "纯聊天，发「使用当前项目」可连接本目录，「选择项目」可临时换目录"
+			} else if p.worktree {
+				scope = "当前项目 " + projectName(p.project) + " · Git 和命令留在 Mac"
 			} else if p.project != "" {
 				scope = "已选项目 " + projectName(p.project)
 			}
