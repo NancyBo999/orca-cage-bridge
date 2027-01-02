@@ -4,7 +4,7 @@
 
 [快速上手](#快速上手) · [界面导览](#界面导览) · [安装指南](docs/install.md) · [使用与排查](docs/operations.md) · [English](docs/english.md)
 
-> **想用一键共享和 Claude 用量？** 这两项从 **1.6.0** 开始提供。已有 1.6.0 安装包可直接使用，也可以[从 main 构建](docs/install.md#从源码安装)。[GitHub v1.4.0](https://github.com/NancyBo999/orca-cage-bridge/releases/tag/v1.4.0) 和 [npm 1.4.0](https://www.npmjs.com/package/orca-cage-bridge/v/1.4.0) 支持聊天与临时选项目，界面和下图有差异。
+**1.6.0** 支持一键共享、Claude 用量和临时选择项目。[GitHub Release](https://github.com/NancyBo999/orca-cage-bridge/releases/tag/v1.6.0) · [npm](https://www.npmjs.com/package/orca-cage-bridge/v/1.6.0)
 
 ## 界面导览
 
@@ -30,18 +30,16 @@ Orca 把聊天交给 Mac 上的 `orca-cage-claude`。这个程序通过 Cage 在
 
 ### 2. 安装 1.6.0
 
-**已有 macOS ZIP** 可直接解压，双击 **安装或更新.command**。提示是否一起启用插件时输入 `y` 并回车，核对 Orca 的两项授权。复制安装器显示的完整程序路径。
+**下载 macOS ZIP** 后按[安装指南核对 SHA-256](docs/install.md#下载-macos-安装包)，完整解压，双击 **安装或更新.command**。提示是否一起启用插件时输入 `y` 并回车，核对 Orca 的两项授权。复制安装器显示的完整程序路径。
 
-**从 GitHub 构建 1.6.0** 需要 Git、Xcode 命令行工具、Go 1.23+ 和 Node.js 18+。在 Mac 终端执行以下命令。构建通过后，访达会选中安装包，按上一步解压安装。
+**通过 npm 安装** 需要 Node.js 18+。在 Mac 终端执行以下命令，再复制安装器显示的完整程序路径。
 
 ```sh
-git clone --depth 1 https://github.com/NancyBo999/orca-cage-bridge.git &&
-  cd orca-cage-bridge &&
-  make package &&
-  open -R dist/Orca-Cage-Bridge-1.6.0-macOS.zip
+npm install -g orca-cage-bridge@1.6.0
+orca-cage-bridge verify && orca-cage-bridge install
 ```
 
-只需要现成的 1.4.0 版，可按 [ZIP 安装](docs/install.md#下载-macos-安装包) 或 [npm 安装](docs/install.md#通过-npm-安装)。已经有仓库副本时，在仓库根目录从 `make package` 开始。
+npm 用户可按需运行 `orca-cage-bridge panel` 和 `orca-cage-bridge button` 启用侧栏和项目按钮。也可以[从源码构建](docs/install.md#从源码安装)。
 
 ### 3. 在 Orca 接通 Claude
 
@@ -64,7 +62,7 @@ git clone --depth 1 https://github.com/NancyBo999/orca-cage-bridge.git &&
 当前项目
 ```
 
-看到 **Cage 桥接** 和正确路径后，再发任务。如果回执里有 **纯聊天**，说明本次连接还没有文件工具。共享后单独发 `使用当前项目`，再核对一次。使用 1.4.0 时，请先在 Cage 共享目录，再发 `选项目`。
+看到 **Cage 桥接** 和正确路径后，再发任务。如果回执里有 **纯聊天**，说明本次连接还没有文件工具。共享后单独发 `使用当前项目`，再核对一次。
 
 **第一次可以只读验证。** 发给 Claude 的普通任务会使用模型额度，以下示例适用于有 README 的项目。
 

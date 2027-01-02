@@ -6,10 +6,17 @@ Orca Cage Bridge 1.6.0 · macOS 快速开始
 
 一、安装和连接
 
+下载与安装指南
+https://github.com/NancyBo999/orca-cage-bridge/releases/tag/v1.6.0
+在同一目录下载 macOS ZIP 和对应的 .sha256 文件，用 shasum -a 256 -c 核对。
+
 1. 打开 Orca 和 Claude Cage，在 Cage 内登录 Claude，选好默认账号，完成网络检查。
    在 Cage 中先准备一个已共享的可信目录，专用空文件夹也可以。
 2. 完整解压安装包，双击「安装或更新.command」。无需管理员权限。
    需要图中的侧栏和按钮时，按提示输入 y 并回车，核对两次插件授权。
+   也可在终端运行 npm install -g orca-cage-bridge@1.6.0，
+   再运行 orca-cage-bridge verify && orca-cage-bridge install。
+   npm 用户可用 orca-cage-bridge panel 和 orca-cage-bridge button 启用插件。
 3. 复制安装器显示的完整路径，末尾是 /.local/bin/orca-cage-claude。
 4. 打开 Orca → 设置 → 智能体 → Claude。打开方式选「聊天」，在 Claude 详情的
    「命令」栏粘贴完整路径，参数留空。关闭 Orca 自带的「检查 Claude 用量」。

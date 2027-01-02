@@ -1,6 +1,6 @@
 # Orca Cage Bridge for macOS
 
-[中文首页](../README.md) · [Build 1.6.0](#build-160-from-source) · [Published 1.4.0 packages](#install-140) · [Security](../SECURITY.md)
+[中文首页](../README.md) · [Build 1.6.0](#build-160-from-source) · [Install 1.6.0](#install-160) · [Security](../SECURITY.md)
 
 Use the Claude Code login inside your [Claude Cage](https://github.com/Lee-xeo/Claude-Cage) VM from an [Orca](https://github.com/stablyai/orca) chat. Point Orca at the bridge on your Mac. It starts Claude Code inside Cage and returns replies and file approval requests to the same chat. You can leave Claude signed out on the Mac.
 
@@ -8,7 +8,7 @@ Use the Claude Code login inside your [Claude Cage](https://github.com/Lee-xeo/C
 
 [![Orca and Claude Cage with a sample unshared folder, Claude model menu, project receipt, usage and project picker](interface.svg)](interface.svg)
 
-The illustration uses sample data and the two optional desktop plugins from **1.6.0**. The 1.4.0 downloads below include the older project picker. Build from main or use a 1.6.0 bundle for the sidebar sharing button and quota display.
+The illustration uses sample data and the two optional desktop plugins from **1.6.0**.
 
 | Where to look | What to do |
 | --- | --- |
@@ -30,7 +30,7 @@ The illustration uses sample data and the two optional desktop plugins from **1.
 Use Git, [Go 1.23+](https://go.dev/doc/install), Node.js 18+, Xcode Command Line Tools and the Orca desktop app. Run these commands in Terminal.
 
 ```sh
-git clone --depth 1 https://github.com/NancyBo999/orca-cage-bridge.git &&
+git clone --depth 1 --branch v1.6.0 https://github.com/NancyBo999/orca-cage-bridge.git &&
   cd orca-cage-bridge &&
   make package &&
   open -R dist/Orca-Cage-Bridge-1.6.0-macOS.zip
@@ -40,35 +40,35 @@ Extract the full ZIP and open **安装或更新.command** (Install or Update). E
 
 The trusted Node workers run as your Mac user. Both request `workspace:read`. The sidebar also requests `workspace:write` to open a selected workspace. You can disable either plugin in Orca. Reinstall just the sidebar using **启用Claude侧栏.command** or the picker with **启用选择项目按钮.command**.
 
-## Install 1.4.0
+## Install 1.6.0
 
-Choose one of these prebuilt options for basic chat and the older picker. Use Cage itself to share folders with this version.
+Choose npm or the macOS ZIP. Both include the bridge and the optional desktop plugins.
 
 ### npm
 
 With Node.js 18 or newer, run the following commands in Terminal.
 
 ```sh
-npm install -g orca-cage-bridge@1.4.0
+npm install -g orca-cage-bridge@1.6.0
 orca-cage-bridge verify
 orca-cage-bridge install
 ```
 
-The npm package adds a CLI with no install hooks. `verify` checks the embedded ZIP, architecture and signature. `install` runs the enclosed installer and checks the Cage connection. If your registry mirror is behind, specify `--registry=https://registry.npmjs.org/` for this download. A [standalone npm archive](https://github.com/NancyBo999/orca-cage-bridge/releases/download/v1.4.0/orca-cage-bridge-1.4.0.tgz) is also available.
+The npm package adds a CLI with no install hooks. `verify` checks the embedded ZIP, architecture and signature. `install` runs the enclosed installer and checks the Cage connection. If your registry mirror is behind, specify `--registry=https://registry.npmjs.org/` for this download. Run `orca-cage-bridge panel` to enable the sidebar, or `orca-cage-bridge button` to enable the picker. A [standalone npm archive](https://github.com/NancyBo999/orca-cage-bridge/releases/download/v1.6.0/orca-cage-bridge-1.6.0.tgz) is also available.
 
 ### Finder
 
-Download the [macOS ZIP](https://github.com/NancyBo999/orca-cage-bridge/releases/download/v1.4.0/Orca-Cage-Bridge-1.4.0-macOS.zip) and its [SHA-256 file](https://github.com/NancyBo999/orca-cage-bridge/releases/download/v1.4.0/Orca-Cage-Bridge-1.4.0-macOS.zip.sha256) into the same folder. In that folder, run the check below. Proceed only if it prints `OK`. Extract the entire ZIP, then open **安装或更新.command** (Install or Update). If macOS blocks the launcher, review the source and build locally.
+Download the [macOS ZIP](https://github.com/NancyBo999/orca-cage-bridge/releases/download/v1.6.0/Orca-Cage-Bridge-1.6.0-macOS.zip) and its [SHA-256 file](https://github.com/NancyBo999/orca-cage-bridge/releases/download/v1.6.0/Orca-Cage-Bridge-1.6.0-macOS.zip.sha256) into the same folder. In that folder, run the check below. Proceed only if it prints `OK`. Extract the entire ZIP, then open **安装或更新.command** (Install or Update). If macOS blocks the launcher, review the source and build locally.
 
 ```sh
-shasum -a 256 -c Orca-Cage-Bridge-1.4.0-macOS.zip.sha256
+shasum -a 256 -c Orca-Cage-Bridge-1.6.0-macOS.zip.sha256
 ```
 
 ## Connect Orca and try a project
 
 1. Open **Settings → Agents → Claude**. Select **Chat**, paste the absolute path from the installer into **Command** and leave **Arguments** empty. Keep Orca’s host Claude usage check off. The 1.6.0 panel reads the Cage default account.
 2. Start a new local Claude chat. Send `当前项目` by itself. The bridge handles its project commands locally in Chinese, even when Orca uses English.
-3. On 1.6.0, use the current workspace. Click **共享此目录** after reviewing the path, or send `使用当前项目` and check the first-use prompt. On 1.4.0, share the folder in Cage, send `选项目`, check the Mac dialog and click **使用此项目**.
+3. Use the current workspace. Click **共享此目录** after reviewing the path, or send `使用当前项目` and check the first-use prompt.
 4. Verify the path before asking Claude to edit anything. Standard model tasks may use paid quota.
 
 To try an isolated edit, create a small project on the Mac. This command stops if the folder exists.

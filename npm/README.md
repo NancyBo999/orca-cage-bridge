@@ -17,17 +17,17 @@ Install the macOS bridge for Orca and Claude Cage. Your Claude login stays in th
 在 **Mac 终端** 使用日常账号执行，无需 `sudo`。
 
 ```sh
-npm install -g orca-cage-bridge
+npm install -g orca-cage-bridge@1.6.0
 orca-cage-bridge --version
 orca-cage-bridge verify
 orca-cage-bridge install
 ```
 
-请先核对 `--version` 的输出。下文的侧栏共享与用量需要 1.6.0，若 npm 仍提供 1.4.0，请[从源码构建新版](https://github.com/NancyBo999/orca-cage-bridge/blob/main/docs/install.md#从源码安装)。
+确认 `--version` 输出为 1.6.0。若镜像暂未同步，可在安装命令末尾加上 `--registry=https://registry.npmjs.org/`。
 
 npm 只安装命令行工具，没有安装钩子。`verify` 核对包内 ZIP、程序架构和签名。`install` 才会安装主程序到 `~/.local/bin/orca-cage-claude`，并通过 Cage 检查连接。自检不发送用户消息。
 
-npm 包内含双架构 macOS 安装包，无需另行下载二进制文件或安装 Go。程序使用临时签名，未经 Apple 公证。完整性检查无法单独证明发布者身份，请核对来源。也可使用 [GitHub Release](https://github.com/NancyBo999/orca-cage-bridge/releases/tag/v1.4.0) 的 1.4.0 ZIP，或审阅源码后构建。
+npm 包内含双架构 macOS 安装包，无需另行下载二进制文件或安装 Go。程序使用临时签名，未经 Apple 公证。完整性检查无法单独证明发布者身份，请核对来源。也可使用 [GitHub Release](https://github.com/NancyBo999/orca-cage-bridge/releases/tag/v1.6.0) 的 1.6.0 ZIP，或审阅源码后构建。
 
 ## 设置 Orca
 
